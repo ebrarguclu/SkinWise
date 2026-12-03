@@ -2,6 +2,7 @@
 // and invoices have no RLS policies for users. Ownership is checked in the query instead.
 const supabase = require('../config/supabaseClient');
 const { formatInvoiceNumber, buildInvoice } = require('../lib/invoiceData');
+const { createInvoicePdf, invoiceFileName } = require('../lib/invoicePdf');
 
 class InvoiceError extends Error {
   constructor(status, message) {
@@ -83,4 +84,22 @@ async function getInvoice(req, res) {
   }
 }
 
-module.exports = { getInvoice, loadInvoice, ensureInvoiceRow, InvoiceError };
+// GET /orders/:id/invoice/pdf -> the same invoice as a PDF file to download (Jira DP-56)
+async function getInvoicePdf(req, res) {
+  try {
+    const invoice = await loadInvoice(req.user, req.params.id);
+    const pdf = await createInvoicePdf(invoice);
+    res.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${invoiceFileName(invoice)}"`,
+      'Content-Length': pdf.length,
+    });
+    return res.status(200).send(pdf);
+  } catch (error) {
+    if (error instanceof InvoiceError) return res.status(error.status).json({ error: error.message });
+    console.error('Invoice PDF error:', error);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
+module.exports = { getInvoice, getInvoicePdf, loadInvoice, ensureInvoiceRow, InvoiceError };
