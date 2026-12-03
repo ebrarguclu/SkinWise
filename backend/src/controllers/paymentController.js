@@ -1,0 +1,59 @@
+// Checkout payment (Jira: mock bank story and order confirmation story, epic DP-14).
+// Uses the shared client like orderController: orders and payments have no RLS
+// policies for users, so a user client cannot write them.
+const supabase = require('../config/supabaseClient');
+const { validateCard, charge, cardFingerprint } = require('../lib/mockBank');
+const { prepareOrder, saveOrder } = require('./orderController');
+
+// POST /payments
+// body: { card: { name, number, expiry: 'MM/YY', cvc }, deliveryAddress?: string }
+//
+// 1) check the card details             -> 400 { error, fields }
+// 2) check the cart, stock and address  -> 400 / 409 (same answers as POST /orders)
+// 3) ask the mock bank                  -> 402 { error, reason } when declined
+// 4) save the order (status processing) and empty the cart
+// 5) save the payment: amount, last 4 digits and a hash, never the full number or CVV
+// -> 201 { order, payment: { status, amount, cardLast4 } }
+async function pay(req, res) {
+  const userId = req.user.id; // only from the token
+  const { card, deliveryAddress } = req.body || {};
+
+  // 1) Card format. The frontend checks this too, but the backend never trusts it.
+  const fields = validateCard(card);
+  if (Object.keys(fields).length > 0) {
+    return res.status(400).json({ error: 'Please check your card details', fields });
+  }
+
+  // 2) Cart, stock and address, and the total to charge
+  const prepared = await prepareOrder(userId, deliveryAddress);
+  if (prepared.error) return res.status(prepared.error.status).json(prepared.error.body);
+
+  // 3) The bank's answer. Nothing is saved when the payment is declined,
+  //    so the customer can fix the card and try again with the same cart.
+  const answer = charge({ number: card.number, amount: prepared.total });
+  if (!answer.approved) {
+    return res.status(402).json({ error: 'Payment declined', reason: answer.reason });
+  }
+
+  // 4) Approved: save the order and empty the cart
+  const saved = await saveOrder(userId, prepared);
+  if (saved.error) return res.status(saved.error.status).json(saved.error.body);
+
+  // 5) Save the payment. The order is already paid, so a failure here is only logged.
+  const { last4, hash } = cardFingerprint(card.number);
+  const { error: paymentError } = await supabase.from('payments').insert({
+    order_id: saved.order.id,
+    amount: prepared.total,
+    card_last4: last4,
+    card_hash: hash,
+    status: 'approved',
+  });
+  if (paymentError) console.error('Order paid but the payment could not be saved:', paymentError.message);
+
+  return res.status(201).json({
+    order: saved.order,
+    payment: { status: 'approved', amount: prepared.total, cardLast4: last4 },
+  });
+}
+
+module.exports = { pay };
