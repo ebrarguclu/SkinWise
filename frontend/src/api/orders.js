@@ -27,3 +27,6 @@ export async function fetchInvoicePdf(orderId) {
   }
   return res.blob()
 }
+
+// POST /orders/:id/invoice/email -> emails the PDF invoice to the user (Jira DP-57). Returns { sent, to, emailedAt }
+export const emailInvoice = (orderId) => request(`/orders/${orderId}/invoice/email`, { method: 'POST', auth: true })
