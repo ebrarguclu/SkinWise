@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { invoiceErrorMessage, orDash, pdfFileName, saveFile } from './invoice.js'
+import { emailErrorMessage, invoiceErrorMessage, orDash, pdfFileName, saveFile } from './invoice.js'
 
 describe('orDash', () => {
   test('keeps filled values', () => {
@@ -60,5 +60,22 @@ describe('saveFile', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:1')
     vi.unstubAllGlobals()
     vi.useRealTimers()
+  })
+})
+
+describe('emailErrorMessage', () => {
+  const apiError = (status) => Object.assign(new Error('x'), { status })
+
+  test('suggests downloading the PDF when email is not set up (503)', () => {
+    expect(emailErrorMessage(apiError(503))).toMatch(/download the PDF/i)
+  })
+
+  test('explains a missing email address (400)', () => {
+    expect(emailErrorMessage(apiError(400))).toMatch(/no email address/i)
+  })
+
+  test('uses a general message when sending fails and for network errors', () => {
+    expect(emailErrorMessage(apiError(502))).toMatch(/could not be sent/i)
+    expect(emailErrorMessage(new TypeError('Failed to fetch'))).toMatch(/could not reach/i)
   })
 })

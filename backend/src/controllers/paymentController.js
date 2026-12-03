@@ -4,6 +4,7 @@
 const supabase = require('../config/supabaseClient');
 const { validateCard, charge, cardFingerprint } = require('../lib/mockBank');
 const { prepareOrder, saveOrder } = require('./orderController');
+const { sendInvoiceEmailSafely } = require('../lib/invoiceEmail');
 
 // POST /payments
 // body: { card: { name, number, expiry: 'MM/YY', cvc }, deliveryAddress?: string }
@@ -13,6 +14,7 @@ const { prepareOrder, saveOrder } = require('./orderController');
 // 3) ask the mock bank                  -> 402 { error, reason } when declined
 // 4) save the order (status processing) and empty the cart
 // 5) save the payment: amount, last 4 digits and a hash, never the full number or CVV
+// 6) email the PDF invoice (DP-57); a failed email is only logged
 // -> 201 { order, payment: { status, amount, cardLast4 } }
 async function pay(req, res) {
   const userId = req.user.id; // only from the token
@@ -49,6 +51,10 @@ async function pay(req, res) {
     status: 'approved',
   });
   if (paymentError) console.error('Order paid but the payment could not be saved:', paymentError.message);
+
+  // 6) Email the PDF invoice (Jira DP-57). Never throws: a failed email is only logged
+  //    and does not cancel the paid order.
+  await sendInvoiceEmailSafely(req.user, saved.order.id);
 
   return res.status(201).json({
     order: saved.order,
