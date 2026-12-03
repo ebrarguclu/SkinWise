@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import EmptyState from '../components/EmptyState.jsx'
-import { fetchInvoice } from '../api/orders.js'
+import { fetchInvoice, fetchInvoicePdf } from '../api/orders.js'
 import { formatPrice } from '../data/products.js'
 import { formatOrderDate } from '../lib/orders.js'
-import { invoiceErrorMessage, orDash } from '../lib/invoice.js'
+import { invoiceErrorMessage, orDash, pdfFileName, saveFile } from '../lib/invoice.js'
 
 const cell = { padding: '.6rem .5rem', borderBottom: '1px solid var(--line)', textAlign: 'left' }
 const num = { ...cell, textAlign: 'right', whiteSpace: 'nowrap' }
@@ -16,6 +16,18 @@ const printCss = '@media print { header, footer, nav, .no-print { display: none 
 export default function Invoice() {
   const { id } = useParams()
   const [{ invoice, loading, error }, setState] = useState({ invoice: null, loading: true, error: null })
+  const [download, setDownload] = useState({ busy: false, error: null })
+
+  // Jira DP-56: download the same invoice as a PDF
+  async function downloadPdf() {
+    setDownload({ busy: true, error: null })
+    try {
+      saveFile(await fetchInvoicePdf(id), pdfFileName(invoice.invoiceNumber))
+      setDownload({ busy: false, error: null })
+    } catch (err) {
+      setDownload({ busy: false, error: invoiceErrorMessage(err) })
+    }
+  }
 
   useEffect(() => {
     let ignore = false
@@ -38,8 +50,14 @@ export default function Invoice() {
       <style>{printCss}</style>
       <div className="row between center wrap gap-s no-print" style={{ marginBottom: '1rem' }}>
         <Link to="/orders" className="link">← My orders</Link>
-        <button type="button" className="btn btn-outline btn-sm" onClick={() => window.print()}>Print</button>
+        <div className="row center gap-s">
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => window.print()}>Print</button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={downloadPdf} disabled={download.busy}>
+            {download.busy ? 'Preparing PDF…' : 'Download PDF'}
+          </button>
+        </div>
       </div>
+      {download.error && <p className="no-print" role="alert" style={{ color: 'var(--danger)', textAlign: 'right' }}>{download.error}</p>}
 
       <article className="card pad invoice-card" style={{ maxWidth: 820, margin: '0 auto' }}>
         <div className="row between wrap gap">

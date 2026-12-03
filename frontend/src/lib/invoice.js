@@ -10,3 +10,18 @@ export function invoiceErrorMessage(error) {
   if (error.status === 404) return 'We could not find this order.'
   return 'The invoice could not be loaded. Please try again later.'
 }
+
+// "INV-2026-000042.pdf" — the same name the backend uses
+export const pdfFileName = (invoiceNumber) => `${invoiceNumber || 'invoice'}.pdf`
+
+// Saves a Blob as a file in the browser (Jira DP-56)
+export function saveFile(blob, fileName) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

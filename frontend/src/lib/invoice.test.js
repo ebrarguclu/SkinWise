@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vitest'
-import { invoiceErrorMessage, orDash } from './invoice.js'
+import { describe, expect, test, vi } from 'vitest'
+import { invoiceErrorMessage, orDash, pdfFileName, saveFile } from './invoice.js'
 
 describe('orDash', () => {
   test('keeps filled values', () => {
@@ -29,5 +29,36 @@ describe('invoiceErrorMessage', () => {
   test('uses a general message for other errors and network errors', () => {
     expect(invoiceErrorMessage(apiError(500))).toMatch(/could not be loaded/i)
     expect(invoiceErrorMessage(new TypeError('Failed to fetch'))).toMatch(/could not reach/i)
+  })
+})
+
+describe('pdfFileName', () => {
+  test('names the PDF after the invoice number', () => {
+    expect(pdfFileName('INV-2026-000042')).toBe('INV-2026-000042.pdf')
+  })
+
+  test('falls back to "invoice.pdf" without a number', () => {
+    expect(pdfFileName(undefined)).toBe('invoice.pdf')
+  })
+})
+
+describe('saveFile', () => {
+  test('downloads the file with the given name and frees the temporary URL', () => {
+    vi.useFakeTimers()
+    const clicked = []
+    const fakeDocument = {
+      createElement: () => ({ click() { clicked.push(this.download) }, remove() {} }),
+      body: { appendChild: () => {} },
+    }
+    vi.stubGlobal('document', fakeDocument)
+    vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:1'), revokeObjectURL: vi.fn() })
+
+    saveFile(new Blob(['%PDF-']), 'INV-2026-000042.pdf')
+    vi.runAllTimers()
+
+    expect(clicked).toEqual(['INV-2026-000042.pdf'])
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:1')
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
   })
 })
