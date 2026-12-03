@@ -61,7 +61,10 @@ export default function Orders() {
                 </div>
                 <small className="muted">{formatOrderDate(order.createdAt)} · {itemCountLabel(order)}</small>
               </div>
-              <strong style={{ fontSize: '1.15rem' }}>{formatPrice(order.totalAmount)}</strong>
+              <div style={{ textAlign: 'right' }}>
+                <strong style={{ fontSize: '1.15rem' }}>{formatPrice(order.totalAmount)}</strong>
+                <Link to={`/orders/${order.id}/invoice`} className="link block" style={{ fontSize: '.9rem' }}>View invoice</Link>
+              </div>
             </div>
             <StatusSteps status={order.status} />
             <hr />
