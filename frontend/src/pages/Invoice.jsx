@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import EmptyState from '../components/EmptyState.jsx'
-import { fetchInvoice } from '../api/orders.js'
+import { emailInvoice, fetchInvoice, fetchInvoicePdf } from '../api/orders.js'
 import { formatPrice } from '../data/products.js'
 import { formatOrderDate } from '../lib/orders.js'
-import { invoiceErrorMessage, orDash } from '../lib/invoice.js'
+import { emailErrorMessage, invoiceErrorMessage, orDash, pdfFileName, saveFile } from '../lib/invoice.js'
 
 const cell = { padding: '.6rem .5rem', borderBottom: '1px solid var(--line)', textAlign: 'left' }
 const num = { ...cell, textAlign: 'right', whiteSpace: 'nowrap' }
@@ -16,6 +16,30 @@ const printCss = '@media print { header, footer, nav, .no-print { display: none 
 export default function Invoice() {
   const { id } = useParams()
   const [{ invoice, loading, error }, setState] = useState({ invoice: null, loading: true, error: null })
+  const [download, setDownload] = useState({ busy: false, error: null })
+  const [mail, setMail] = useState({ busy: false, sentTo: null, error: null })
+
+  // Jira DP-57: email the PDF invoice to the customer (again)
+  async function sendByEmail() {
+    setMail({ busy: true, sentTo: null, error: null })
+    try {
+      const { to } = await emailInvoice(id)
+      setMail({ busy: false, sentTo: to, error: null })
+    } catch (err) {
+      setMail({ busy: false, sentTo: null, error: emailErrorMessage(err) })
+    }
+  }
+
+  // Jira DP-56: download the same invoice as a PDF
+  async function downloadPdf() {
+    setDownload({ busy: true, error: null })
+    try {
+      saveFile(await fetchInvoicePdf(id), pdfFileName(invoice.invoiceNumber))
+      setDownload({ busy: false, error: null })
+    } catch (err) {
+      setDownload({ busy: false, error: invoiceErrorMessage(err) })
+    }
+  }
 
   useEffect(() => {
     let ignore = false
@@ -38,8 +62,19 @@ export default function Invoice() {
       <style>{printCss}</style>
       <div className="row between center wrap gap-s no-print" style={{ marginBottom: '1rem' }}>
         <Link to="/orders" className="link">← My orders</Link>
-        <button type="button" className="btn btn-outline btn-sm" onClick={() => window.print()}>Print</button>
+        <div className="row center gap-s">
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => window.print()}>Print</button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={sendByEmail} disabled={mail.busy}>
+            {mail.busy ? 'Sending…' : 'Email me the invoice'}
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={downloadPdf} disabled={download.busy}>
+            {download.busy ? 'Preparing PDF…' : 'Download PDF'}
+          </button>
+        </div>
       </div>
+      {download.error && <p className="no-print" role="alert" style={{ color: 'var(--danger)', textAlign: 'right' }}>{download.error}</p>}
+      {mail.error && <p className="no-print" role="alert" style={{ color: 'var(--danger)', textAlign: 'right' }}>{mail.error}</p>}
+      {mail.sentTo && <p className="no-print" role="status" style={{ color: 'var(--primary-dark)', textAlign: 'right' }}>The invoice was sent to {mail.sentTo}.</p>}
 
       <article className="card pad invoice-card" style={{ maxWidth: 820, margin: '0 auto' }}>
         <div className="row between wrap gap">
