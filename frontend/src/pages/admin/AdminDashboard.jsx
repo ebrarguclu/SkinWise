@@ -1,7 +1,12 @@
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 
 export default function AdminDashboard() {
+  const { user } = useAuth()
+  // The manager numbers are not for support agents; their start page is the chat queue.
+  if (user?.role === 'support_agent') return <Navigate to="/admin/chats" replace />
+
   const stats = [
     { label: 'Reviews awaiting approval', value: '—', icon: '💬' },
     { label: 'Orders to deliver', value: '—', icon: '🚚' },

@@ -13,8 +13,8 @@ export function clearSession() {
   try { localStorage.removeItem(SESSION_KEY) } catch { /* storage unavailable */ }
 }
 
-async function send(path, { method = 'GET', body, token } = {}) {
-  const headers = {}
+async function send(path, { method = 'GET', body, token, headers: extraHeaders } = {}) {
+  const headers = { ...extraHeaders } // e.g. the guest chat token (api/chat.js)
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
 
