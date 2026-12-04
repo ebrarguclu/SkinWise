@@ -25,3 +25,12 @@ export function saveFile(blob, fileName) {
   link.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+// Message after "Email me the invoice" fails (Jira DP-57)
+export function emailErrorMessage(error) {
+  if (!error || !error.status) return 'Could not reach the server. Please try again.'
+  if (error.status === 401) return 'Your session has expired. Please log in again.'
+  if (error.status === 503) return 'Email is not available right now. You can download the PDF instead.'
+  if (error.status === 400) return 'Your account has no email address.'
+  return 'The email could not be sent. Please try again later.'
+}
