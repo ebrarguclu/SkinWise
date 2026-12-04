@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   CART_STORAGE_KEY, addItem, addToCartMessage, cartCount, cartTotal,
-  loadCart, removeItem, saveCart, setItemQuantity,
+  loadCart, refreshGuestItems, removeItem, saveCart, setItemQuantity,
 } from './cart.js'
 
 const serum = { id: 3, name: 'Niacinamide 10% Serum', price: 17.99, stock: 5, emoji: '✨' }
@@ -226,5 +226,25 @@ describe('saved cart helpers (Sprint 2)', () => {
       { productId: 2, requested: 1, quantity: 0, reason: 'out_of_stock' },
       { productId: 5, requested: 1, quantity: 0, reason: 'unavailable' },
     ])).toBe('Your cart was saved, but 1 item was reduced to the stock left and 2 items are no longer available.')
+  })
+})
+
+// ---------- DP-64 (Safiye): the guest cart keeps the discounted price ----------
+describe('discounted price in the guest cart (DP-64)', () => {
+  const discounted = { id: 9, name: 'Vitamin C Serum', price: 20, final_price: 15, stock: 4, emoji: '🍊' }
+
+  test('adding a discounted product stores the price the customer pays', () => {
+    const { items } = addItem([], discounted)
+    expect(items[0].price).toBe(15)
+  })
+
+  test('refreshing the guest cart uses the discounted price too', () => {
+    const start = [{ id: 9, name: 'Vitamin C Serum', price: 20, stock: 4, qty: 1 }]
+    expect(refreshGuestItems(start, [discounted])[0].price).toBe(15)
+  })
+
+  test('the total uses the discounted price', () => {
+    const { items } = addItem([], discounted)
+    expect(cartTotal(items.map((i) => ({ ...i, qty: 2 })))).toBe(30)
   })
 })

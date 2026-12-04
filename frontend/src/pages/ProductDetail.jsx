@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { formatPrice } from '../data/products.js'
 import { fetchProduct } from '../api/products.js'
 import { useCart } from '../context/CartContext.jsx'
@@ -10,6 +10,7 @@ import ReviewForm from '../components/ReviewForm.jsx'
 import ReviewList from '../components/ReviewList.jsx'
 import StarDisplay from '../components/StarDisplay.jsx'
 import { ratingSummary } from '../lib/review.js'
+import { backToShopPath } from '../lib/backToShop.js'
 
 // Missing values (null, undefined, empty text) are shown as "—", never "undefined".
 const show = (value) => (value === null || value === undefined || value === '' ? '—' : value)
@@ -27,6 +28,7 @@ function priceInfo(product) {
 // TEMPORARY: Mehlika's product page work (reviews, ratings) will be added here.
 export default function ProductDetail() {
   const { id } = useParams()
+  const location = useLocation() // DP-68: remembers the list the customer came from
   const [{ product, loading, error }, setState] = useState({ product: null, loading: true, error: null })
   const [failedImage, setFailedImage] = useState(null) // image_url that could not be loaded
   const { add, items } = useCart()
@@ -68,7 +70,7 @@ export default function ProductDetail() {
           : <span>{product.emoji}</span>}
       </div>
       <div>
-        <Link to="/products" className="link">← Back to shop</Link>
+        <Link to={backToShopPath(location.state)} className="link">← Back to shop</Link>
         <small className="muted block">{show(product.brand)} · {show(category)}</small>
         <h1>{product.name}</h1>
         <p className="muted sw-rating-line">

@@ -98,6 +98,10 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .product-body { display: flex; flex-direction: column; gap: .5rem; padding: 1rem; flex: 1; justify-content: space-between; }
 .product-name { font-weight: 700; } .product-name:hover { color: var(--primary); }
 .product-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* DP-65: if a photo cannot load, its alt text must not be shown in the 4rem emoji size */
+.product-img img { font-size: .8rem; color: var(--muted, #888); }
+/* DP-64: discounted price on product cards: new price, old price struck through */
+.card-price .old-price { margin-left: .4rem; font-size: .85em; }
 
 /* Category menu on the product list page */
 .cat-menu { display: flex; flex-wrap: wrap; gap: .5rem; margin: -.5rem 0 1.2rem; }

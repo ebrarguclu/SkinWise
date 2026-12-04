@@ -22,8 +22,10 @@ export default function Products() {
   const sort = params.get('sort') || ''
 
   const { products, loading, error } = useProducts(category, { q, sort })
-  const { categories } = useCategories()
+  const { categories, loading: categoriesLoading } = useCategories()
   const current = categories.find((c) => c.slug === category)
+  // A category in the link that does not exist (old or mistyped link)
+  const unknownCategory = Boolean(category) && !categoriesLoading && categories.length > 0 && !current
 
   const set = (key, value) => {
     const next = new URLSearchParams(params)
@@ -36,7 +38,7 @@ export default function Products() {
     set('q', new FormData(e.currentTarget).get('q').trim())
   }
 
-  const title = q ? 'Search results' : current ? current.name : 'Shop'
+  const title = q ? 'Search results' : current ? current.name : unknownCategory ? 'Category not found' : 'Shop'
   const subtitle = loading || error ? '' : resultsText(products.length, q, current?.name)
 
   return (
@@ -93,7 +95,8 @@ export default function Products() {
           title={q ? `No results for “${q}”` : 'No products found'}
           text={q
             ? 'Check the spelling, try fewer words or search in all categories.'
-            : current ? `There are no products in ${current.name} yet.` : 'Try another category.'}
+            : current ? `There are no products in ${current.name} yet.`
+              : unknownCategory ? 'This category does not exist. Pick one from the menu above.' : 'Try another category.'}
           actionLabel="Show all products"
           actionTo="/products"
         />
