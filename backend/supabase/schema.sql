@@ -31,6 +31,8 @@ drop table if exists public.categories         cascade;
 drop table if exists public.users              cascade;
 drop trigger  if exists on_auth_user_created on auth.users;
 drop function if exists public.handle_new_user();
+drop function if exists public.reserve_stock(jsonb);
+drop function if exists public.release_stock(jsonb);
 drop table if exists public.profiles           cascade;
 
 
@@ -309,8 +311,12 @@ left join (
   from public.reviews group by product_id
 ) r on r.product_id = p.id
 left join (
-  select product_id, sum(quantity) as sold_count
-  from public.order_items group by product_id
+  -- DP-43: iptal edilen siparisler populerlige sayilmaz
+  select oi.product_id, sum(oi.quantity) as sold_count
+  from public.order_items oi
+  join public.orders o on o.id = oi.order_id
+  where o.status <> 'cancelled'
+  group by oi.product_id
 ) s on s.product_id = p.id
 where p.is_active;
 
@@ -330,6 +336,83 @@ select
   o.created_at
 from public.order_items oi
 join public.orders o on o.id = oi.order_id;
+
+
+
+-- ---------------------------------------------------------------------
+-- 12b) STOK - odeme onaylaninca stok duser (DP-41), son urunu iki kisi alamaz (DP-42)
+-- ---------------------------------------------------------------------
+-- reserve_stock: takes [{ "product_id": 3, "quantity": 2 }, ...] and lowers the stock
+-- of every product in ONE transaction.
+-- - "stock >= quantity" is checked inside the same UPDATE that lowers the stock.
+--   The UPDATE locks the product row, so when two customers buy the last item at the
+--   same time, the second one waits, then sees stock 0 and gets OUT_OF_STOCK.
+-- - If one product does not have enough stock, nothing is lowered at all.
+-- - Products are handled in id order so two orders never wait for each other forever.
+create or replace function public.reserve_stock(p_items jsonb)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  item record;
+  left_in_stock integer;
+begin
+  for item in
+    select (e ->> 'product_id')::bigint as product_id,
+           sum((e ->> 'quantity')::integer) as quantity
+    from jsonb_array_elements(p_items) as e
+    group by 1
+    order by 1
+  loop
+    if item.quantity is null or item.quantity <= 0 then
+      raise exception 'INVALID_QUANTITY' using detail = item.product_id::text;
+    end if;
+
+    update public.products
+       set stock = stock - item.quantity
+     where id = item.product_id
+       and is_active
+       and stock >= item.quantity;
+
+    if not found then
+      select stock into left_in_stock
+        from public.products
+       where id = item.product_id and is_active;
+      raise exception 'OUT_OF_STOCK'
+        using detail = json_build_object('product_id', item.product_id,
+                                         'available', coalesce(left_in_stock, 0))::text;
+    end if;
+  end loop;
+end;
+$$;
+
+-- release_stock: gives the stock back (used when the bank declines the card
+-- or the order cannot be saved after the stock was reserved).
+create or replace function public.release_stock(p_items jsonb)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  update public.products p
+     set stock = p.stock + x.quantity
+    from (
+      select (e ->> 'product_id')::bigint as product_id,
+             sum((e ->> 'quantity')::integer) as quantity
+      from jsonb_array_elements(p_items) as e
+      group by 1
+    ) x
+   where p.id = x.product_id
+     and x.quantity > 0;
+end;
+$$;
+
+-- Only the backend (secret key) may call them; customers cannot change stock.
+revoke execute on function public.reserve_stock(jsonb) from public, anon, authenticated;
+revoke execute on function public.release_stock(jsonb) from public, anon, authenticated;
+grant  execute on function public.reserve_stock(jsonb) to service_role;
+grant  execute on function public.release_stock(jsonb) to service_role;
 
 
 -- ---------------------------------------------------------------------

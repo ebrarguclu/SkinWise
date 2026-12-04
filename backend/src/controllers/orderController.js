@@ -147,7 +147,8 @@ async function saveOrder(userId, { lines, address, totalCents }) {
 // - the order starts as 'processing'
 // - the cart is emptied afterwards
 // Checkout uses POST /payments instead, which also asks the mock bank.
-// Stock is NOT decreased here yet.
+// Stock is lowered only by checkout (POST /payments, DP-41), after the stock check
+// and before the card is charged.
 async function createOrder(req, res) {
   // user_id comes only from the token, never from the body
   const userId = req.user.id;

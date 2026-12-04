@@ -1,6 +1,6 @@
 // Unit tests for POST /payments (checkout with the mock bank).
 // The shared Supabase client is replaced with a small in-memory fake.
-jest.mock('../src/config/supabaseClient', () => ({ from: jest.fn() }));
+jest.mock('../src/config/supabaseClient', () => ({ from: jest.fn(), rpc: jest.fn() }));
 
 const supabase = require('../src/config/supabaseClient');
 const { pay } = require('../src/controllers/paymentController');
@@ -60,6 +60,7 @@ const request = (body) => ({ user: { id: 'user-1' }, body });
 
 beforeEach(() => {
   jest.clearAllMocks();
+  supabase.rpc.mockResolvedValue({ error: null }); // reserve_stock / release_stock (DP-41)
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => jest.restoreAllMocks());
@@ -141,5 +142,94 @@ describe('POST /payments', () => {
     const res = mockRes();
     await pay(request({ card: card() }), res);
     expect(res.status).toHaveBeenCalledWith(201);
+  });
+});
+
+// ---------- Stock after payment (Sprint 3, DP-41 and DP-42, Safiye) ----------
+describe('POST /payments lowers the stock (DP-41, DP-42)', () => {
+  const rpcCalls = (name) => supabase.rpc.mock.calls.filter(([fn]) => fn === name).map(([, args]) => args);
+
+  test('approved: lowers the stock of every product once, with the bought quantities', async () => {
+    mockDb();
+    const res = mockRes();
+    await pay(request({ card: card() }), res);
+
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(rpcCalls('reserve_stock')).toEqual([
+      { p_items: [{ product_id: 3, quantity: 2 }, { product_id: 7, quantity: 1 }] },
+    ]);
+    expect(rpcCalls('release_stock')).toEqual([]);
+  });
+
+  test('the stock is lowered before the card is charged', async () => {
+    const order = [];
+    const written = mockDb();
+    supabase.rpc.mockImplementation(async (fn) => { order.push(fn); return { error: null }; });
+    const from = supabase.from.getMockImplementation();
+    supabase.from.mockImplementation((table) => { if (table === 'orders') order.push('save order'); return from(table); });
+
+    await pay(request({ card: card() }), mockRes());
+    expect(order.indexOf('reserve_stock')).toBeLessThan(order.indexOf('save order'));
+    expect(written.orders).toHaveLength(1);
+  });
+
+  test('declined card: the stock is given back', async () => {
+    mockDb();
+    const res = mockRes();
+    await pay(request({ card: card({ number: '4000 0000 0000 9995' }) }), res);
+
+    expect(res.status).toHaveBeenCalledWith(402);
+    expect(rpcCalls('release_stock')).toEqual(rpcCalls('reserve_stock'));
+    expect(rpcCalls('release_stock')).toHaveLength(1);
+  });
+
+  test('last item bought by someone else at the same moment: 409, no charge, no order', async () => {
+    const written = mockDb();
+    supabase.rpc.mockImplementation(async (fn) => (fn === 'reserve_stock'
+      ? { error: { message: 'OUT_OF_STOCK', details: '{"product_id": 7, "available": 0}', code: 'P0001' } }
+      : { error: null }));
+    const res = mockRes();
+    await pay(request({ card: card() }), res);
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith({ error: '"Rich Barrier Cream" just sold out', productId: 7, available: 0 });
+    expect(written.orders).toEqual([]);
+    expect(written.payments).toEqual([]);
+    expect(written.cartCleared).toBe(false);
+    expect(rpcCalls('release_stock')).toEqual([]);
+  });
+
+  test('only some left after someone else bought: 409 says how many are left', async () => {
+    mockDb();
+    supabase.rpc.mockResolvedValue({ error: { message: 'OUT_OF_STOCK', details: '{"product_id": 3, "available": 1}' } });
+    const res = mockRes();
+    await pay(request({ card: card() }), res);
+
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Only 1 of "Vitamin C 15% Serum" left in stock', productId: 3, available: 1 });
+  });
+
+  test('the order cannot be saved after the bank approved: the stock is given back (500)', async () => {
+    mockDb();
+    const from = supabase.from.getMockImplementation();
+    supabase.from.mockImplementation((table) => (table === 'orders'
+      ? { insert: () => ({ select: () => ({ single: () => Promise.resolve({ data: null, error: { message: 'db down' } }) }) }) }
+      : from(table)));
+    const res = mockRes();
+    await pay(request({ card: card() }), res);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(rpcCalls('release_stock')).toHaveLength(1);
+  });
+
+  test('a database error while lowering the stock: 500 and the card is not charged', async () => {
+    const written = mockDb();
+    supabase.rpc.mockResolvedValue({ error: { message: 'connection lost' } });
+    const res = mockRes();
+    await pay(request({ card: card() }), res);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(written.orders).toEqual([]);
+    expect(written.payments).toEqual([]);
   });
 });

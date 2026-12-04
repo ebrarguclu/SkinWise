@@ -64,12 +64,19 @@ async function getAllProducts(req, res) {
     return res.status(400).json({ error: 'Invalid sort' });
   }
 
+  // DP-66: sadece isaretlerden olusan arama ("%%%", "!!") hicbir urunu bulmaz.
+  // Eskiden kelime kalmadigi icin filtre uygulanmiyor ve TUM urunler donuyordu.
+  const words = searchWords(q);
+  if (typeof q === 'string' && q.trim() !== '' && words.length === 0) {
+    return res.status(200).json([]);
+  }
+
   // product_catalog view'i: aktif urunler + kategori slug'i + ortalama puan + satis adedi
   let query = supabase.from('product_catalog').select('*');
   if (category) {
     query = query.eq('category', category); // view'daki "category" kolonu = kategori slug'i
   }
-  for (const word of searchWords(q)) {
+  for (const word of words) {
     query = query.or(searchFilter(word)); // her kelime ayri bir kosul, hepsi saglanmali
   }
   if (sort) {

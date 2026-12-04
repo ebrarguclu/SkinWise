@@ -167,8 +167,8 @@ test('GET /products?q= also finds products that are out of stock', async () => {
   expect(res.json).toHaveBeenCalledWith(found);
 });
 
-test('GET /products with a blank or symbols-only search returns all products', async () => {
-  for (const q of ['', '   ', '%%%', '(),']) {
+test('GET /products with a blank search returns all products', async () => {
+  for (const q of ['', '   ']) {
     const query = mockChainQuery({ data: [{ id: 1 }], error: null });
 
     const res = mockRes();
@@ -176,6 +176,7 @@ test('GET /products with a blank or symbols-only search returns all products', a
 
     expect(query.or).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith([{ id: 1 }]);
   }
 });
 
@@ -353,4 +354,38 @@ test('GET /products/:id returns 500 when the database fails', async () => {
 
   expect(res.status).toHaveBeenCalledWith(500);
   expect(res.json).toHaveBeenCalledWith({ error: 'DB down' });
+});
+
+// ---------- DP-66: a search with only symbols finds nothing ----------
+describe('GET /products?q= with only symbols (DP-66)', () => {
+  test.each(['%%%', '!!', ' ,,, ', '()*_'])('q=%j returns an empty list and does not ask the database', async (q) => {
+    supabase.from.mockClear();
+    const res = mockRes();
+    await getAllProducts({ query: { q } }, res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith([]);
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
+
+  test('an empty search (q=) still lists every product', async () => {
+    const fakeProducts = [{ id: 1 }, { id: 2 }];
+    supabase.from.mockReturnValue({ select: jest.fn().mockResolvedValue({ data: fakeProducts, error: null }) });
+    const res = mockRes();
+    await getAllProducts({ query: { q: '   ' } }, res);
+    expect(res.json).toHaveBeenCalledWith(fakeProducts);
+  });
+
+  test('symbols next to a real word still search for the word', async () => {
+    const or = jest.fn();
+    const query = { or, then: (resolve) => resolve({ data: [{ id: 5 }], error: null }) };
+    or.mockReturnValue(query);
+    supabase.from.mockReturnValue({ select: jest.fn().mockReturnValue(query) });
+    const res = mockRes();
+    await getAllProducts({ query: { q: '%%% serum !!' } }, res);
+
+    expect(or).toHaveBeenCalledTimes(1);
+    expect(or.mock.calls[0][0]).toContain('%serum%');
+    expect(res.json).toHaveBeenCalledWith([{ id: 5 }]);
+  });
 });

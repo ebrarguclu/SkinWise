@@ -1,6 +1,6 @@
 // Checkout + invoice email (Jira DP-57): after an approved payment the PDF invoice is emailed.
 // The database and the email sender are fakes; no real email is sent.
-jest.mock('../src/config/supabaseClient', () => ({ from: jest.fn() }));
+jest.mock('../src/config/supabaseClient', () => ({ from: jest.fn(), rpc: jest.fn() }));
 jest.mock('../src/lib/invoiceEmail', () => ({ sendInvoiceEmailSafely: jest.fn() }));
 
 const supabase = require('../src/config/supabaseClient');
@@ -49,6 +49,7 @@ const user = { id: 'user-1', email: 'ayse@example.com' };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  supabase.rpc.mockResolvedValue({ error: null }); // reserve_stock / release_stock (DP-41)
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => jest.restoreAllMocks());
