@@ -28,6 +28,22 @@ On top of this, SkinWise covers the full online shopping experience: product cat
 
 You need Node.js 18 or newer.
 
+### Quick start (one command)
+
+Run these from the project folder (the one with this README):
+
+```bash
+npm run setup   # installs the packages of backend and frontend, creates the .env files if missing
+npm run dev     # starts the API (http://localhost:5001) and the site (http://localhost:5173) together
+npm test        # runs the backend and frontend tests
+```
+
+Run `npm run setup` again after you pull new changes, in case someone added a package.
+`npm run setup` never changes an existing `.env`. In a new `backend/.env`, fill in the Supabase values as described below.
+Both servers stop when you close the terminal; run `npm run dev` again to start them.
+
+The steps below do the same thing one part at a time.
+
 ### 1. Backend
 
 ```bash
