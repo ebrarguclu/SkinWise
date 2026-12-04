@@ -62,6 +62,30 @@ npm test        # runs the unit tests
 
 The tables, security rules and sample data are in `backend/supabase/schema.sql`, and the 50 products are in `backend/supabase/seed_products.sql`. Run them in the Supabase SQL Editor only when setting up a new Supabase project.
 
+## Live chat (real time)
+
+Customers and guests can chat with a support agent (requirement 13). The REST API is under `/chat`
+and follows `docs/chat-api.md` (added with the chat screens, PR #31).
+
+**Real-time technology: Socket.IO.** It runs on the same port as the API (`http://localhost:5001`).
+We chose it over Supabase Realtime because guests have no Supabase login, and all chat access rules
+are already checked in the backend, so the same rules protect both the API and the live updates.
+
+How a screen uses it (`socket.io-client`):
+
+```js
+const socket = io(API_URL, { auth: user ? { token: accessToken } : { guestToken } })
+socket.emit('chat:join', conversationId, (answer) => { /* { ok: true } or { ok: false, error } */ })
+socket.on('chat:message', (message) => { /* same shape as GET .../messages */ })
+socket.on('chat:conversation', (conversation) => { /* claimed or closed */ })
+socket.on('chat:queue-changed', () => { /* agents only: reload GET /chat/queue */ })
+```
+
+A socket can only join chats its user may open (same rules as the API). Messages are still saved
+and sent with the REST API; Socket.IO only pushes them to the other browser.
+
+Run `backend/supabase/migrations/2026-12-04_chat_claimed_at.sql` once in the Supabase SQL Editor before using the chat.
+
 ## Team
 
 -Ebrar Güçlü

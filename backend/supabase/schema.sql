@@ -250,10 +250,13 @@ create table public.chat_conversations (
   status      text not null default 'waiting'
               check (status in ('waiting', 'active', 'closed')),
   created_at  timestamptz not null default now(),
+  claimed_at  timestamptz,                                              -- temsilci sohbeti aldiginda (DP-78)
   closed_at   timestamptz,
   check (customer_id is not null or guest_token is not null)
 );
 create index chat_conversations_status_idx on public.chat_conversations (status);
+create index chat_conversations_guest_token_idx on public.chat_conversations (guest_token);
+create index chat_conversations_customer_id_idx on public.chat_conversations (customer_id);
 
 create table public.chat_messages (
   id              bigint generated always as identity primary key,
