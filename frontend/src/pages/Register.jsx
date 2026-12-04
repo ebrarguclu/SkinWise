@@ -3,9 +3,9 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 
-// Fields match the customer fields in the project requirements.
+// Sign-up only asks for name, email and password.
 export default function Register() {
-  const [f, setF] = useState({ name: '', taxId: '', email: '', address: '', password: '' })
+  const [f, setF] = useState({ name: '', email: '', password: '' })
   const [busy, setBusy] = useState(false)
   const { user, register } = useAuth()
   const toast = useToast()
@@ -38,9 +38,7 @@ export default function Register() {
     <form className="card pad auth" onSubmit={submit}>
       <h1>Sign up</h1>
       <label>Full name<input value={f.name} onChange={on('name')} /></label>
-      <label>Tax ID<input value={f.taxId} onChange={on('taxId')} inputMode="numeric" /></label>
       <label>Email<input type="email" value={f.email} onChange={on('email')} /></label>
-      <label>Home address<textarea rows="2" value={f.address} onChange={on('address')} /></label>
       <label>Password<input type="password" value={f.password} onChange={on('password')} autoComplete="new-password" /></label>
       <button className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Signing up…' : 'Sign up'}</button>
       <p className="muted center-text">Already have an account? <Link to="/login" state={location.state} className="link">Log in</Link></p>

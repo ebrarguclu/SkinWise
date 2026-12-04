@@ -9,7 +9,6 @@ export default function Profile() {
       <div className="card pad auth">
         <div><small className="muted block">Full name</small>{user.name}</div>
         <div><small className="muted block">Email</small>{user.email}</div>
-        <div><small className="muted block">Home address</small>{user.address}</div>
       </div>
     </>
   )
