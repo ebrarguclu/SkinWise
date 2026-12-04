@@ -22,9 +22,7 @@ function mockAuth(methods) {
 
 const validBody = {
   name: ' Ada ',
-  taxId: '123',
   email: 'ada@example.test',
-  address: 'Istanbul',
   password: 'test-pass-1',
 };
 const session = { access_token: 'access', refresh_token: 'refresh' };
@@ -33,7 +31,7 @@ describe('POST /auth/register', () => {
   test('returns 400 when a field is missing', async () => {
     const auth = mockAuth({ signUp: jest.fn() });
     const res = mockRes();
-    await register({ body: { ...validBody, address: '  ' } }, res);
+    await register({ body: { ...validBody, name: '  ' } }, res);
     expect(res.status).toHaveBeenCalledWith(400);
     expect(auth.signUp).not.toHaveBeenCalled();
   });
@@ -43,6 +41,16 @@ describe('POST /auth/register', () => {
     const res = mockRes();
     await register({}, res);
     expect(res.status).toHaveBeenCalledWith(400);
+  });
+
+  test('does not ask for a tax ID or home address', async () => {
+    const auth = mockAuth({
+      signUp: jest.fn().mockResolvedValue({ data: { user: { identities: [{}] }, session }, error: null }),
+    });
+    const res = mockRes();
+    await register({ body: { name: 'Ada', email: 'ada@example.test', password: 'test-pass-1' } }, res);
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(auth.signUp.mock.calls[0][0].options.data).toEqual({ full_name: 'Ada' });
   });
 
   test('returns 400 for a short password', async () => {
@@ -61,8 +69,6 @@ describe('POST /auth/register', () => {
     await register({ body: { ...validBody, role: 'sales_manager' } }, res);
     expect(auth.signUp.mock.calls[0][0].options.data).toEqual({
       full_name: 'Ada',
-      tax_id: '123',
-      address: 'Istanbul',
     });
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json).toHaveBeenCalledWith({ session: { accessToken: 'access', refreshToken: 'refresh' } });
