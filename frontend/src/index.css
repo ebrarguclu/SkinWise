@@ -182,7 +182,10 @@ p.stock-note { display: block; align-self: stretch; border-radius: 10px; padding
   .admin { grid-template-columns: 1fr; }
   .admin-side { position: fixed; inset: 0 30% 0 0; z-index: 60; transform: translateX(-100%); transition: .2s; }
   .admin-side.open { transform: none; }
+  .admin-backdrop { position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, .35); }
 }
+.admin-backdrop { display: none; }
+@media (max-width: 760px) { .admin-backdrop { display: block; } }
 @media (max-width: 420px) {
   .grid { grid-template-columns: 1fr; } .cat-grid { grid-template-columns: repeat(2, 1fr); }
   /* One card per row: a wider, lower photo keeps the list short enough to scroll. */
