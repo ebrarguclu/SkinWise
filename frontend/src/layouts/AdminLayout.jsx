@@ -28,6 +28,8 @@ export default function AdminLayout() {
         </nav>
         <Link to="/" className="back-store">← Back to store</Link>
       </aside>
+      {/* Phones: tapping anywhere outside the open menu closes it (DP-73) */}
+      {open && <div className="admin-backdrop" onClick={() => setOpen(false)} aria-hidden="true" />}
       <div className="admin-main">
         <div className="admin-top">
           <button className="burger" onClick={() => setOpen(!open)} aria-label="Menu">☰</button>

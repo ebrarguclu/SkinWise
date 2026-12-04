@@ -33,11 +33,6 @@ export default function Products() {
     setParams(next)
   }
 
-  const search = (e) => {
-    e.preventDefault()
-    set('q', new FormData(e.currentTarget).get('q').trim())
-  }
-
   const title = q ? 'Search results' : current ? current.name : unknownCategory ? 'Category not found' : 'Shop'
   const subtitle = loading || error ? '' : resultsText(products.length, q, current?.name)
 
@@ -45,11 +40,6 @@ export default function Products() {
     <>
       <PageHeader title={title} subtitle={subtitle}>
         <div className="list-tools">
-          {/* key={q}: the box shows the new text when the search changes from the navbar */}
-          <form key={q} className="page-search" role="search" onSubmit={search}>
-            <input name="q" type="search" defaultValue={q} maxLength={100} placeholder="Search by name or description" aria-label="Search products" />
-            <button type="submit" className="btn btn-primary btn-sm">Search</button>
-          </form>
           <select value={sort} onChange={(e) => set('sort', e.target.value)} aria-label="Sort">
             {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
