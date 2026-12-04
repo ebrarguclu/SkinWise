@@ -105,11 +105,13 @@ const PROTECTED_ROUTES = [
   ['POST', '/products/3/reviews'],
   ['GET', '/admin/reviews/pending'],
   ['PATCH', '/admin/reviews/3'],
+  ['GET', '/admin/deliveries'],
 ];
 
 const MANAGER_ROUTES = [
   ['GET', '/test-only/manager'],
   ['GET', '/admin/reviews/pending'],
+  ['GET', '/admin/deliveries'],
 ];
 
 let server;
