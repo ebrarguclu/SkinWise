@@ -3,7 +3,7 @@
 A skincare e-commerce web app that personalises shopping to each user's skin.
 
 	⁠CS 308 Software Engineering group project · Sabancı University · Fall 2026–27
-	⁠🚧 Currently in the planning phase.
+	⁠🚧 In development (Sprint 3 of the progress demo plan).
 
 ## About
 
@@ -23,6 +23,68 @@ On top of this, SkinWise covers the full online shopping experience: product cat
 •⁠  ⁠React
 •⁠  ⁠Node.js
 •⁠  ⁠Supabase
+
+## Running locally
+
+You need Node.js 18 or newer.
+
+### 1. Backend
+
+```bash
+cd backend
+npm install
+cp .env.example .env
+```
+
+Fill in `backend/.env` from Supabase Dashboard > Project Settings > API Keys:
+
+- `SUPABASE_URL`: the project URL
+- `SUPABASE_KEY`: the **secret key** (`sb_secret_...`), not the publishable key
+
+With the publishable key the catalog still loads, but orders, cart and reviews fail, because those tables are only reachable from the backend. The server prints a warning at start-up if the key is wrong. Never commit `.env` or share the secret key outside the team.
+
+```bash
+npm run dev     # starts the API on http://localhost:5001
+npm test        # runs the unit tests
+```
+
+### 2. Frontend
+
+```bash
+cd frontend
+npm install
+cp .env.example .env
+npm run dev     # opens the site on http://localhost:5173
+npm test        # runs the unit tests
+```
+
+### 3. Database
+
+The tables, security rules and sample data are in `backend/supabase/schema.sql`, and the 50 products are in `backend/supabase/seed_products.sql`. Run them in the Supabase SQL Editor only when setting up a new Supabase project.
+
+## Live chat (real time)
+
+Customers and guests can chat with a support agent (requirement 13). The REST API is under `/chat`
+and follows `docs/chat-api.md` (added with the chat screens, PR #31).
+
+**Real-time technology: Socket.IO.** It runs on the same port as the API (`http://localhost:5001`).
+We chose it over Supabase Realtime because guests have no Supabase login, and all chat access rules
+are already checked in the backend, so the same rules protect both the API and the live updates.
+
+How a screen uses it (`socket.io-client`):
+
+```js
+const socket = io(API_URL, { auth: user ? { token: accessToken } : { guestToken } })
+socket.emit('chat:join', conversationId, (answer) => { /* { ok: true } or { ok: false, error } */ })
+socket.on('chat:message', (message) => { /* same shape as GET .../messages */ })
+socket.on('chat:conversation', (conversation) => { /* claimed or closed */ })
+socket.on('chat:queue-changed', () => { /* agents only: reload GET /chat/queue */ })
+```
+
+A socket can only join chats its user may open (same rules as the API). Messages are still saved
+and sent with the REST API; Socket.IO only pushes them to the other browser.
+
+Run `backend/supabase/migrations/2026-12-04_chat_claimed_at.sql` once in the Supabase SQL Editor before using the chat.
 
 ## Team
 

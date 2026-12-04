@@ -1,6 +1,10 @@
 const { createAuthClient } = require('../config/supabaseFactory');
 
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 72; // Supabase (bcrypt) ignores anything longer
+const MAX_NAME_LENGTH = 100;
+const MAX_EMAIL_LENGTH = 254;
+const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
 function sessionResponse(session) {
@@ -10,21 +14,46 @@ function sessionResponse(session) {
   };
 }
 
-async function register(req, res) {
-  const { name, taxId, email, address, password } = req.body || {};
+// Supabase returns 429 for two different limits:
+// - over_email_send_rate_limit: the whole project has sent too many emails this hour.
+//   With email confirmation on, every sign-up sends one, so a brand-new user can hit
+//   it on their first try because of sign-ups by other people.
+// - any other 429 (e.g. over_request_rate_limit): too many requests from this person.
+function tooManyRequests(res, error) {
+  console.error('Supabase rate limit:', error.code || 'unknown', '-', error.message);
+  if (error.code === 'over_email_send_rate_limit') {
+    return res.status(429).json({
+      error: 'We could not send the confirmation email because too many emails were sent recently. Please try again in a little while',
+      reason: 'email_limit',
+    });
+  }
+  return res.status(429).json({ error: 'Too many attempts. Please try again later', reason: 'too_many_requests' });
+}
 
-  if (![name, taxId, email, address].every(isText) || typeof password !== 'string') {
+async function register(req, res) {
+  const { name, email, password } = req.body || {};
+
+  if (![name, email].every(isText) || typeof password !== 'string') {
     return res.status(400).json({ error: 'All fields are required' });
   }
   if (password.length < MIN_PASSWORD_LENGTH) {
     return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
   }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return res.status(400).json({ error: `Password must be at most ${MAX_PASSWORD_LENGTH} characters` });
+  }
+  if (name.trim().length > MAX_NAME_LENGTH) {
+    return res.status(400).json({ error: `Name must be at most ${MAX_NAME_LENGTH} characters` });
+  }
+  if (email.trim().length > MAX_EMAIL_LENGTH || !EMAIL_FORMAT.test(email.trim())) {
+    return res.status(400).json({ error: 'Enter a valid email address' });
+  }
 
   const { data, error } = await createAuthClient().auth.signUp({
     email: email.trim(),
     password,
-    // Profil satirini veritabanindaki trigger bu bilgilerle acar. Rol burada gonderilmez.
-    options: { data: { full_name: name.trim(), tax_id: taxId.trim(), address: address.trim() } },
+    // Profil satirini veritabanindaki trigger acar. Rol burada gonderilmez.
+    options: { data: { full_name: name.trim() } },
   });
 
   if (error) {
@@ -32,7 +61,7 @@ async function register(req, res) {
       return res.status(409).json({ error: 'This email is already registered' });
     }
     if (error.status === 429) {
-      return res.status(429).json({ error: 'Too many attempts. Please try again later' });
+      return tooManyRequests(res, error);
     }
     if (error.status && error.status < 500) {
       return res.status(400).json({ error: error.message });
@@ -68,7 +97,7 @@ async function login(req, res) {
       return res.status(403).json({ error: 'Please confirm your email before logging in' });
     }
     if (error.status === 429) {
-      return res.status(429).json({ error: 'Too many attempts. Please try again later' });
+      return tooManyRequests(res, error);
     }
     if (error.status && error.status < 500) {
       return res.status(401).json({ error: 'Incorrect email or password' });
