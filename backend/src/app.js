@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const productRoutes = require('./routes/productRoutes');
+const chatRoutes = require('./routes/chatRoutes');
 const authRoutes = require('./routes/authRoutes');
 const categoryRoutes = require('./routes/categoryRoutes');
 const orderRoutes = require('./routes/orderRoutes');
@@ -16,6 +17,7 @@ app.use(express.json({ limit: '100kb' })); // gelen JSON verisini okuyabilmek iÃ
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
 app.use('/products', productRoutes);
+app.use('/chat', chatRoutes); // canli destek (Madde 13)
 app.use('/auth', authRoutes);
 app.use('/categories', categoryRoutes);
 app.use('/orders', orderRoutes);
