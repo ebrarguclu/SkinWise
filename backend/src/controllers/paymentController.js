@@ -5,6 +5,7 @@ const supabase = require('../config/supabaseClient');
 const { validateCard, charge, cardFingerprint } = require('../lib/mockBank');
 const { prepareOrder, saveOrder } = require('./orderController');
 const { sendInvoiceEmailSafely } = require('../lib/invoiceEmail');
+const { maskCardNumbers } = require('../lib/redact');
 
 // POST /payments
 // body: { card: { name, number, expiry: 'MM/YY', cvc }, deliveryAddress?: string }
@@ -50,7 +51,7 @@ async function pay(req, res) {
     card_hash: hash,
     status: 'approved',
   });
-  if (paymentError) console.error('Order paid but the payment could not be saved:', paymentError.message);
+  if (paymentError) console.error('Order paid but the payment could not be saved:', maskCardNumbers(paymentError.message));
 
   // 6) Email the PDF invoice (Jira DP-57). Never throws: a failed email is only logged
   //    and does not cancel the paid order.

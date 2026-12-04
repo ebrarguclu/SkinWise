@@ -1,6 +1,10 @@
 const { createAuthClient } = require('../config/supabaseFactory');
 
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 72; // Supabase (bcrypt) ignores anything longer
+const MAX_NAME_LENGTH = 100;
+const MAX_EMAIL_LENGTH = 254;
+const EMAIL_FORMAT = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 
 function sessionResponse(session) {
@@ -34,6 +38,15 @@ async function register(req, res) {
   }
   if (password.length < MIN_PASSWORD_LENGTH) {
     return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
+  }
+  if (password.length > MAX_PASSWORD_LENGTH) {
+    return res.status(400).json({ error: `Password must be at most ${MAX_PASSWORD_LENGTH} characters` });
+  }
+  if (name.trim().length > MAX_NAME_LENGTH) {
+    return res.status(400).json({ error: `Name must be at most ${MAX_NAME_LENGTH} characters` });
+  }
+  if (email.trim().length > MAX_EMAIL_LENGTH || !EMAIL_FORMAT.test(email.trim())) {
+    return res.status(400).json({ error: 'Enter a valid email address' });
   }
 
   const { data, error } = await createAuthClient().auth.signUp({
