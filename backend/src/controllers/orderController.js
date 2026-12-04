@@ -18,6 +18,8 @@ const fromCents = (cents) => cents / 100;
 
 // Step 1: reads the cart, checks stock and the address, and works out the total.
 // Nothing is saved yet.
+const MAX_ADDRESS_LENGTH = 500; // DP-44
+
 async function prepareOrder(userId, deliveryAddress) {
   const fail = (status, body) => ({ error: { status, body } });
   const dbFail = (error) => {
@@ -27,6 +29,9 @@ async function prepareOrder(userId, deliveryAddress) {
 
   if (deliveryAddress !== undefined && deliveryAddress !== null && typeof deliveryAddress !== 'string') {
     return fail(400, { error: 'Delivery address must be text' });
+  }
+  if (typeof deliveryAddress === 'string' && deliveryAddress.trim().length > MAX_ADDRESS_LENGTH) {
+    return fail(400, { error: `Delivery address must be at most ${MAX_ADDRESS_LENGTH} characters` });
   }
 
   // 1) Read the cart

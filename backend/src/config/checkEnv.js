@@ -19,6 +19,12 @@ function checkEnv(env) {
     );
   }
 
+  // DP-44: kart hash'i icin sunucuya ozel bir gizli anahtar. Yoksa herkesin bildigi
+  // gelistirme anahtari kullanilir; bu sadece yerelde kabul edilebilir.
+  if (!env.CARD_HASH_SECRET) {
+    problems.push('CARD_HASH_SECRET is missing in backend/.env. Card hashes use a development-only secret.');
+  }
+
   return problems;
 }
 
