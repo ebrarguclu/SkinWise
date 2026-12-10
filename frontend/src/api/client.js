@@ -13,7 +13,8 @@ export function clearSession() {
   try { localStorage.removeItem(SESSION_KEY) } catch { /* storage unavailable */ }
 }
 
-async function send(path, { method = 'GET', body, token, headers: extraHeaders } = {}) {
+// as: 'blob' returns a file (for example the invoice PDF) instead of JSON
+async function send(path, { method = 'GET', body, token, headers: extraHeaders, as = 'json' } = {}) {
   const headers = { ...extraHeaders } // e.g. the guest chat token (api/chat.js)
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
@@ -24,6 +25,7 @@ async function send(path, { method = 'GET', body, token, headers: extraHeaders }
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (res.status === 204) return null
+  if (res.ok && as === 'blob') return res.blob()
 
   const data = await res.json().catch(() => null)
   if (!res.ok) {
