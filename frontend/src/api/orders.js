@@ -1,6 +1,4 @@
-import { getSession, request } from './client.js'
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5001'
+import { request } from './client.js'
 
 // GET /orders -> the logged-in user's orders, newest first:
 // [{ id, status, totalAmount, deliveryAddress, createdAt, items: [{ productId, name, imageUrl, emoji, quantity, unitPrice }] }]
@@ -14,19 +12,9 @@ export const createOrder = (deliveryAddress) =>
 // { invoiceNumber, issuedAt, seller, customer: { name, taxId, email, address }, order, items, total, currency }
 export const fetchInvoice = (orderId) => request(`/orders/${orderId}/invoice`, { auth: true })
 
-// GET /orders/:id/invoice/pdf -> the invoice as a PDF file (Blob). Not JSON, so it uses fetch directly.
-export async function fetchInvoicePdf(orderId) {
-  const token = getSession()?.accessToken
-  const res = await fetch(`${API_URL}/orders/${orderId}/invoice/pdf`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  })
-  if (!res.ok) {
-    const error = new Error(`Invoice PDF request failed with status ${res.status}`)
-    error.status = res.status
-    throw error
-  }
-  return res.blob()
-}
+// GET /orders/:id/invoice/pdf -> the invoice as a PDF file (Blob).
+// Goes through request() like every other call, so an expired login is refreshed first (bug fix).
+export const fetchInvoicePdf = (orderId) => request(`/orders/${orderId}/invoice/pdf`, { auth: true, as: 'blob' })
 
 // POST /orders/:id/invoice/email -> emails the PDF invoice to the user (Jira DP-57). Returns { sent, to, emailedAt }
 export const emailInvoice = (orderId) => request(`/orders/${orderId}/invoice/email`, { method: 'POST', auth: true })
