@@ -32,5 +32,6 @@ export function emailErrorMessage(error) {
   if (error.status === 401) return 'Your session has expired. Please log in again.'
   if (error.status === 503) return 'Email is not available right now. You can download the PDF instead.'
   if (error.status === 400) return 'Your account has no email address.'
+  if (error.status === 429) return 'The invoice was just sent. Please wait a minute before sending it again.'
   return 'The email could not be sent. Please try again later.'
 }
