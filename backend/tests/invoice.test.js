@@ -80,6 +80,20 @@ describe('formatInvoiceNumber', () => {
     expect(formatInvoiceNumber(42, '2026-12-03T15:00:00Z')).toBe('INV-2026-000042');
   });
 
+  test('uses the year in Istanbul time: just after midnight on 1 January is already the new year', () => {
+    // 31 Dec 2026, 21:30 UTC = 1 Jan 2027, 00:30 in Istanbul
+    expect(formatInvoiceNumber(7, '2026-12-31T21:30:00Z')).toBe('INV-2027-000007');
+  });
+
+  test('keeps the old year until midnight in Istanbul', () => {
+    // 31 Dec 2026, 20:59 UTC = 31 Dec 2026, 23:59 in Istanbul
+    expect(formatInvoiceNumber(7, '2026-12-31T20:59:00Z')).toBe('INV-2026-000007');
+  });
+
+  test('still gives a number when the order date is missing', () => {
+    expect(formatInvoiceNumber(7, undefined)).toMatch(/^INV-\d{4}-000007$/);
+  });
+
   test('gives different orders different numbers', () => {
     expect(formatInvoiceNumber(1, '2026-12-03')).not.toBe(formatInvoiceNumber(2, '2026-12-03'));
   });
