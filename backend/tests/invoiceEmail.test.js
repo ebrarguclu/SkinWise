@@ -6,7 +6,7 @@ const nodemailer = require('nodemailer');
 const supabase = require('../src/config/supabaseClient');
 const { isEmailConfigured, smtpOptions, fromAddress, resetTransport } = require('../src/lib/mailer');
 const { invoiceEmailContent, sendInvoiceEmail, sendInvoiceEmailSafely } = require('../src/lib/invoiceEmail');
-const { emailInvoice } = require('../src/controllers/invoiceEmailController');
+const { emailInvoice, resetEmailLimiter } = require('../src/controllers/invoiceEmailController');
 
 const SMTP_ENV = {
   SMTP_HOST: 'smtp.gmail.com', SMTP_PORT: '465', SMTP_USER: 'skinwise.team@gmail.com',
@@ -58,6 +58,7 @@ function mockRes() {
   const res = {};
   res.status = jest.fn().mockReturnValue(res);
   res.json = jest.fn().mockReturnValue(res);
+  res.set = jest.fn().mockReturnValue(res);
   return res;
 }
 
@@ -66,6 +67,7 @@ beforeEach(() => {
   supabase.from.mockReset();
   nodemailer.createTransport.mockReset();
   resetTransport();
+  resetEmailLimiter();
   jest.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => {
