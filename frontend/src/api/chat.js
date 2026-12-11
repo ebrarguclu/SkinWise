@@ -28,7 +28,15 @@ const backend = {
   sendMessage: (id, body, who) =>
     request(`/chat/conversations/${id}/messages`, { method: 'POST', body: { body }, ...as(who) }),
 
+  // Files (Madde 13): the file itself is the request body; an optional text goes with it
+  sendAttachment: (id, file, who, body = '') =>
+    request(`/chat/conversations/${id}/attachments?name=${encodeURIComponent(file.name || 'file')}${body ? `&body=${encodeURIComponent(body)}` : ''}`,
+      { method: 'POST', file, ...as(who) }),
+  getAttachment: (id, messageId, who) =>
+    request(`/chat/conversations/${id}/messages/${messageId}/attachment`, { as: 'blob', ...as(who) }),
+
   // Support agent (role support_agent)
+  getCustomer: (id) => request(`/chat/conversations/${id}/customer`, { auth: true }),
   getQueue: () => request('/chat/queue', { auth: true }),
   getMyChats: () => request('/chat/conversations?scope=mine', { auth: true }),
   claimChat: (id) => request(`/chat/conversations/${id}/claim`, { method: 'POST', auth: true }),
@@ -53,3 +61,9 @@ export const getQueue = (who) => (USE_CHAT_MOCK ? getMock().getQueue(who) : back
 export const getMyChats = (who) => (USE_CHAT_MOCK ? getMock().getMyChats(who) : backend.getMyChats())
 export const claimChat = (id, who) => (USE_CHAT_MOCK ? getMock().claimChat(id, who) : backend.claimChat(id))
 export const closeChat = (id, who) => (USE_CHAT_MOCK ? getMock().closeChat(id, who) : backend.closeChat(id))
+
+// Files and customer details only work with the real backend (the mock has no file storage).
+const noMock = () => Promise.reject(Object.assign(new Error('Files need the real chat backend (VITE_CHAT_MOCK=false)'), { status: 501 }))
+export const sendAttachment = (id, file, who, body) => (USE_CHAT_MOCK ? noMock() : backend.sendAttachment(id, file, who, body))
+export const getAttachment = (id, messageId, who) => (USE_CHAT_MOCK ? noMock() : backend.getAttachment(id, messageId, who))
+export const getCustomer = (id) => (USE_CHAT_MOCK ? Promise.resolve({ guest: true }) : backend.getCustomer(id))

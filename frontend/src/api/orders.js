@@ -18,3 +18,10 @@ export const fetchInvoicePdf = (orderId) => request(`/orders/${orderId}/invoice/
 
 // POST /orders/:id/invoice/email -> emails the PDF invoice to the user (Jira DP-57). Returns { sent, to, emailedAt }
 export const emailInvoice = (orderId) => request(`/orders/${orderId}/invoice/email`, { method: 'POST', auth: true })
+
+// Madde 14: cancel an order that is still processing -> { id, status: 'cancelled', refundedAmount }
+export const cancelOrder = (orderId) => request(`/orders/${orderId}/cancel`, { method: 'POST', auth: true })
+
+// Madde 16: ask to return a delivered product within 30 days
+export const requestRefund = (orderId, orderItemId, { quantity, reason }) =>
+  request(`/orders/${orderId}/items/${orderItemId}/refund`, { method: 'POST', auth: true, body: { quantity, reason } })

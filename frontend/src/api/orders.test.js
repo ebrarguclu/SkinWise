@@ -1,3 +1,5 @@
+// @vitest-environment node
+// (Node, not jsdom: jsdom's Blob has no .text(), and these tests only need fetch and storage.)
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { fetchInvoicePdf } from './orders.js'
 

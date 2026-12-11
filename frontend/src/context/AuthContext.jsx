@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { fetchMe, loginUser, logoutUser, registerUser } from '../api/auth.js'
+import { fetchMe, loginUser, logoutUser, registerUser, updateMe } from '../api/auth.js'
 import { clearSession, getSession, saveSession } from '../api/client.js'
 
 const AuthContext = createContext(null)
@@ -52,8 +52,15 @@ export function AuthProvider({ children }) {
     setUser(null)
   }
 
+  // Profile page (Madde 14): saves name, tax ID and home address and keeps the new values
+  const updateProfile = async (changes) => {
+    const me = await updateMe(changes)
+    setUser(me)
+    return me
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, updateProfile }}>
       {children}
     </AuthContext.Provider>
   )

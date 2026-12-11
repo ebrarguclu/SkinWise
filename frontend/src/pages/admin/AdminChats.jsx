@@ -3,7 +3,8 @@ import PageHeader from '../../components/PageHeader.jsx'
 import { ChatInput, ChatMessages } from '../../components/ChatMessages.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import { useToast } from '../../context/ToastContext.jsx'
-import { claimChat, closeChat, getMessages, getMyChats, getQueue, sendMessage } from '../../api/chat.js'
+import { claimChat, closeChat, getAttachment, getMessages, getMyChats, getQueue, sendAttachment, sendMessage, USE_CHAT_MOCK } from '../../api/chat.js'
+import CustomerInfo from '../../components/CustomerInfo.jsx'
 import { POLL_MS, lastMessageId, mergeMessages, timeAgo, waitingTime } from '../../lib/chat.js'
 import { usePolling } from '../../hooks/usePolling.js'
 import '../../components/Chat.css'
@@ -70,12 +71,12 @@ export default function AdminChats() {
 
   const selected = mine.find((c) => c.id === selectedId)
 
-  const send = async (body) => {
+  const send = async (body, file = null) => {
     try {
-      const message = await sendMessage(selectedId, body, who)
+      const message = file ? await sendAttachment(selectedId, file, who, body) : await sendMessage(selectedId, body, who)
       setMessages((list) => mergeMessages(list, [message]))
     } catch (e) {
-      toast.error(e.status === 409 ? 'This chat has ended' : 'Your message could not be sent')
+      toast.error(e.status === 409 ? 'This chat has ended' : e.status === 413 || e.status === 415 ? e.message : 'Your message could not be sent')
       throw e
     }
   }
@@ -109,7 +110,7 @@ export default function AdminChats() {
       <PageHeader title="Live Chat" subtitle="Claim a waiting chat to answer the customer." />
       {error && <p className="chat-error" role="alert">{error}</p>}
 
-      <div className={`agent-chat${selected ? ' has-selected' : ''}`}>
+      <div className={`agent-chat${selected ? ' has-selected with-info' : ''}`}>
         <div className="agent-lists">
           <section>
             <h2>Waiting <span className="agent-count">{queue.length}</span></h2>
@@ -159,15 +160,17 @@ export default function AdminChats() {
                   <button type="button" className="btn btn-outline btn-sm" onClick={close}>End chat</button>
                 )}
               </div>
-              <ChatMessages messages={messages} me="agent" empty="Loading messages…" />
+              <ChatMessages messages={messages} me="agent" empty="Loading messages…"
+                loadFile={(m) => getAttachment(m.conversationId, m.id, who)} />
               {selected.status === 'closed'
                 ? <p className="chat-note">This chat has ended.</p>
-                : <ChatInput onSend={send} placeholder="Write a reply…" />}
+                : <ChatInput onSend={send} onSendFile={USE_CHAT_MOCK ? undefined : (file, body) => send(body, file)} placeholder="Write a reply…" />}
             </>
           ) : (
             <p className="agent-placeholder">Choose a chat from the list, or claim a waiting one.</p>
           )}
         </section>
+        {selected && <CustomerInfo conversationId={selected.id} />}
       </div>
     </>
   )

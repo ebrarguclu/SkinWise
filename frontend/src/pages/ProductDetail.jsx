@@ -7,6 +7,7 @@ import { useToast } from '../context/ToastContext.jsx'
 import { addButtonState, addToCartMessage, quantityInCart } from '../lib/cart.js'
 import EmptyState from '../components/EmptyState.jsx'
 import ReviewForm from '../components/ReviewForm.jsx'
+import WishlistButton from '../components/WishlistButton.jsx'
 import ReviewList from '../components/ReviewList.jsx'
 import StarDisplay from '../components/StarDisplay.jsx'
 import { ratingSummary } from '../lib/review.js'
@@ -110,6 +111,7 @@ export default function ProductDetail() {
           }}>
           {button.label}
         </button>
+        {' '}<WishlistButton productId={product.id} />
         {inCart > 0 && !button.full && <p className="muted">{inCart} already in your cart</p>}
         {button.full && <p className="muted"><Link to="/cart" className="link">Go to your cart</Link></p>}
         <div className="card pad mt">

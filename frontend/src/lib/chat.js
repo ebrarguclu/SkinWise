@@ -50,3 +50,27 @@ export function getGuestToken(storage = window.localStorage) {
   }
   return token
 }
+
+// ---------- Files (Madde 13) ----------
+// Same list and size limit as the backend (backend/src/lib/chatFiles.js)
+export const MAX_FILE_BYTES = 10 * 1024 * 1024
+export const FILE_TYPES = ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm']
+export const ACCEPTED_FILES = FILE_TYPES.join(',')
+
+// '' when the file can be sent, otherwise the reason
+export function checkChatFile(file) {
+  if (!file) return 'Choose a file'
+  if (!FILE_TYPES.includes(file.type)) return 'Only PDFs, images (PNG, JPG, GIF, WebP) and videos (MP4, MOV, WebM) can be sent'
+  if (file.size === 0) return 'The file is empty'
+  if (file.size > MAX_FILE_BYTES) return 'Files can be at most 10 MB'
+  return ''
+}
+
+// 532 -> "532 B", 20480 -> "20 KB", 3500000 -> "3.3 MB"
+export function fileSizeLabel(bytes) {
+  const n = Number(bytes)
+  if (!Number.isFinite(n) || n <= 0) return ''
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`
+}
