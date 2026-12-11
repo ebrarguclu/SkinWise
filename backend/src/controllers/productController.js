@@ -32,10 +32,12 @@ function searchFilter(word) {
 
 // ---------- Siralama (Sprint 2) ----------
 // Son satirdaki id, esit degerlerde siranin her seferinde ayni kalmasi icin.
+// Fiyat: musterinin odedigi fiyata gore (final_price = indirimli fiyat). Indirimli bir urun
+// normal fiyatina gore degil, kartta gorunen indirimli fiyatina gore siralanir.
 // Populerlik: once satis adedi (sold_count), sonra ortalama puan (rating).
 const SORTS = {
-  'price-asc': [['price', { ascending: true }], ['id', { ascending: true }]],
-  'price-desc': [['price', { ascending: false }], ['id', { ascending: true }]],
+  'price-asc': [['final_price', { ascending: true }], ['id', { ascending: true }]],
+  'price-desc': [['final_price', { ascending: false }], ['id', { ascending: true }]],
   popular: [['sold_count', { ascending: false }], ['rating', { ascending: false }], ['id', { ascending: true }]],
 };
 

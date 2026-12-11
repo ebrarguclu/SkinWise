@@ -196,20 +196,20 @@ test('GET /products?q= returns 400 for a too long or repeated search without que
   expect(supabase.from).not.toHaveBeenCalled();
 });
 
-test('GET /products?sort=price-asc sorts by price, cheapest first', async () => {
+test('GET /products?sort=price-asc sorts by the price the customer pays (final_price), cheapest first', async () => {
   const query = mockChainQuery({ data: [], error: null });
 
   await getAllProducts({ query: { sort: 'price-asc' } }, mockRes());
 
-  expect(query.order.mock.calls).toEqual([['price', { ascending: true }], ['id', { ascending: true }]]);
+  expect(query.order.mock.calls).toEqual([['final_price', { ascending: true }], ['id', { ascending: true }]]);
 });
 
-test('GET /products?sort=price-desc sorts by price, most expensive first', async () => {
+test('GET /products?sort=price-desc sorts by the price the customer pays (final_price), most expensive first', async () => {
   const query = mockChainQuery({ data: [], error: null });
 
   await getAllProducts({ query: { sort: 'price-desc' } }, mockRes());
 
-  expect(query.order.mock.calls).toEqual([['price', { ascending: false }], ['id', { ascending: true }]]);
+  expect(query.order.mock.calls).toEqual([['final_price', { ascending: false }], ['id', { ascending: true }]]);
 });
 
 test('GET /products?sort=popular sorts by units sold, then by rating', async () => {
@@ -245,7 +245,7 @@ test('GET /products sorts search results too (category + search + sort together)
 
   expect(query.eq).toHaveBeenCalledWith('category', 'serum');
   expect(query.or).toHaveBeenCalledWith(filterFor('vitamin'));
-  expect(query.order).toHaveBeenCalledWith('price', { ascending: false });
+  expect(query.order).toHaveBeenCalledWith('final_price', { ascending: false });
   expect(res.status).toHaveBeenCalledWith(200);
 });
 
@@ -388,4 +388,17 @@ describe('GET /products?q= with only symbols (DP-66)', () => {
     expect(or.mock.calls[0][0]).toContain('%serum%');
     expect(res.json).toHaveBeenCalledWith([{ id: 5 }]);
   });
+});
+
+// A discounted product is sorted by its discounted price, the one shown on its card.
+// Before: a 12.99 serum at 50% off (6.50) was listed after an 11.99 one.
+test('GET /products?sort=price-asc never sorts by the normal price, so discounts count', async () => {
+  const query = mockChainQuery({ data: [], error: null });
+
+  await getAllProducts({ query: { sort: 'price-asc' } }, mockRes());
+  await getAllProducts({ query: { sort: 'price-desc' } }, mockRes());
+
+  const columns = query.order.mock.calls.map(([column]) => column);
+  expect(columns).not.toContain('price');
+  expect(columns.filter((c) => c === 'final_price')).toHaveLength(2);
 });
