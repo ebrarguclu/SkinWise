@@ -5,7 +5,8 @@ import Loader from '../../components/Loader.jsx'
 import ErrorMessage from '../../components/ErrorMessage.jsx'
 import Button from '../../components/Button.jsx'
 import { StatusBadge } from '../../components/OrderStatus.jsx'
-import { fetchDeliveries } from '../../api/deliveries.js'
+import { fetchDeliveries, updateOrderStatus } from '../../api/deliveries.js'
+import { useToast } from '../../context/ToastContext.jsx'
 import { statusInfo, formatOrderDate } from '../../lib/orders.js'
 import { formatPrice } from '../../data/products.js'
 import './AdminOrders.css'
@@ -14,7 +15,9 @@ const FILTERS = [null, 'processing', 'in_transit', 'delivered'] // null = all th
 const MAX_ROWS = 200 // same cap as the backend
 
 // Product manager screen (Jira DP-62): what needs to be shipped.
-// DP-63 (changing the status) will be added to this page.
+// DP-63: the manager moves an order forward (processing -> in transit -> delivered).
+// The status belongs to the whole order, so every line of that order changes together.
+const NEXT = { processing: { status: 'in_transit', label: 'Mark in transit' }, in_transit: { status: 'delivered', label: 'Mark delivered' } }
 export default function AdminOrders() {
   const [filter, setFilter] = useState(null)
   const [rows, setRows] = useState([])
@@ -35,6 +38,24 @@ export default function AdminOrders() {
   }, [])
 
   useEffect(() => { load(filter) }, [filter, load])
+
+  const toast = useToast()
+  const [busyOrder, setBusyOrder] = useState(null)
+  const advance = async (orderId, next) => {
+    setBusyOrder(orderId)
+    try {
+      const { status } = await updateOrderStatus(orderId, next)
+      setRows((list) => list
+        .map((r) => (r.orderId === orderId ? { ...r, status } : r))
+        .filter((r) => !filter || r.status === filter))
+      toast.success(`Order #${orderId} is now ${statusInfo(status).label.toLowerCase()}`)
+    } catch (e) {
+      toast.error(e.status === 409 ? (e.message || 'The order was changed by someone else') : 'The status could not be changed')
+      if (e.status === 409) load(filter)
+    } finally {
+      setBusyOrder(null)
+    }
+  }
 
   return (
     <>
@@ -95,7 +116,18 @@ export default function AdminOrders() {
                     <td className="adl-num">{d.quantity}</td>
                     <td className="adl-num">{formatPrice(d.total)}</td>
                     <td className="adl-address">{d.address}</td>
-                    <td><StatusBadge status={d.status} /></td>
+                    <td>
+                      <div className="stack-s" style={{ gap: '.35rem', alignItems: 'flex-start' }}>
+                        <StatusBadge status={d.status} />
+                        {NEXT[d.status] && (
+                          <Button size="sm" variant="outline" loading={busyOrder === d.orderId}
+                            disabled={busyOrder !== null && busyOrder !== d.orderId}
+                            onClick={() => advance(d.orderId, NEXT[d.status].status)}>
+                            {NEXT[d.status].label}
+                          </Button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
