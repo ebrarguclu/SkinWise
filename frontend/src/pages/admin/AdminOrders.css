@@ -8,3 +8,4 @@
 .adl-num { text-align: right !important; white-space: nowrap; }
 .adl-address { min-width: 14rem; overflow-wrap: anywhere; white-space: pre-wrap; }
 .adl-nowrap { white-space: nowrap; }
+.adl-hint { font-size: .75rem; }

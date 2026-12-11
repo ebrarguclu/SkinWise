@@ -26,7 +26,8 @@ export function ToastProvider({ children }) {
       <div className="toast-stack" role="status" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className={`toast toast-${t.type}`}>
-            {t.type === 'success' ? '✓' : t.type === 'error' ? '!' : 'i'} {t.message}
+            <span className="toast-icon" aria-hidden="true">{t.type === 'success' ? '✓' : t.type === 'error' ? '!' : 'i'}</span>
+            <span>{t.message}</span>
           </div>
         ))}
       </div>
