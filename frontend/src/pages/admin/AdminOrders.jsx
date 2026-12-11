@@ -17,7 +17,7 @@ const MAX_ROWS = 200 // same cap as the backend
 // Product manager screen (Jira DP-62): what needs to be shipped.
 // DP-63: the manager moves an order forward (processing -> in transit -> delivered).
 // The status belongs to the whole order, so every line of that order changes together.
-const NEXT = { processing: { status: 'in_transit', label: 'Mark in transit' }, in_transit: { status: 'delivered', label: 'Mark delivered' } }
+const NEXT = { processing: { status: 'in_transit' }, in_transit: { status: 'delivered' } }
 export default function AdminOrders() {
   const [filter, setFilter] = useState(null)
   const [rows, setRows] = useState([])
@@ -42,6 +42,7 @@ export default function AdminOrders() {
   const toast = useToast()
   const [busyOrder, setBusyOrder] = useState(null)
   const advance = async (orderId, next) => {
+    if (next === 'delivered' && !window.confirm(`Mark order #${orderId} as delivered? The customer will be able to review and return its products.`)) return
     setBusyOrder(orderId)
     try {
       const { status } = await updateOrderStatus(orderId, next)
@@ -50,8 +51,11 @@ export default function AdminOrders() {
         .filter((r) => !filter || r.status === filter))
       toast.success(`Order #${orderId} is now ${statusInfo(status).label.toLowerCase()}`)
     } catch (e) {
-      toast.error(e.status === 409 ? (e.message || 'The order was changed by someone else') : 'The status could not be changed')
-      if (e.status === 409) load(filter)
+      if (e.status === 409) toast.error(e.message || 'The order was changed by someone else')
+      else if (e.status === 404) toast.error(`Order #${orderId} was not found`)
+      else if (e.status === 403) toast.error('You do not have permission to change order status')
+      else toast.error('The status could not be changed')
+      if (e.status === 409 || e.status === 404) load(filter)
     } finally {
       setBusyOrder(null)
     }
@@ -123,8 +127,11 @@ export default function AdminOrders() {
                           <Button size="sm" variant="outline" loading={busyOrder === d.orderId}
                             disabled={busyOrder !== null && busyOrder !== d.orderId}
                             onClick={() => advance(d.orderId, NEXT[d.status].status)}>
-                            {NEXT[d.status].label}
+                            Mark order #{d.orderId} as {statusInfo(NEXT[d.status].status).label}
                           </Button>
+                        )}
+                        {NEXT[d.status] && rows.filter((r) => r.orderId === d.orderId).length > 1 && (
+                          <small className="muted adl-hint">Applies to all items in the order</small>
                         )}
                       </div>
                     </td>
