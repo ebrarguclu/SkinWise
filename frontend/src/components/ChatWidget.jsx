@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
-import { getConversation, getMessages, sendMessage, startChat } from '../api/chat.js'
+import { getAttachment, getConversation, getMessages, sendAttachment, sendMessage, startChat, USE_CHAT_MOCK } from '../api/chat.js'
 import { POLL_MS, chatStatusText, getGuestToken, lastMessageId, mergeMessages } from '../lib/chat.js'
 import { usePolling } from '../hooks/usePolling.js'
 import { ChatInput, ChatMessages } from './ChatMessages.jsx'
@@ -76,7 +76,8 @@ export default function ChatWidget() {
   }
   usePolling(refresh, POLL_MS, open && !loading && Boolean(chatId) && conversation?.status !== 'closed')
 
-  const send = async (body) => {
+  // file: optional PDF, image or video sent with the text (Madde 13)
+  const send = async (body, file = null) => {
     try {
       let id = chatId
       if (!id || conversation?.status === 'closed') { // first message, or a new chat after one ended
@@ -87,11 +88,13 @@ export default function ChatWidget() {
         setConversation(c)
         setMessages([])
       }
-      const message = await sendMessage(id, body, who)
+      const message = file ? await sendAttachment(id, file, who, body) : await sendMessage(id, body, who)
       setMessages((list) => mergeMessages(list, [message]))
       setError('')
     } catch (e) {
-      setError(e.status === 409 ? 'This chat has ended. Send your message again to start a new chat.' : 'Your message could not be sent. Please try again.')
+      setError(e.status === 409 ? 'This chat has ended. Send your message again to start a new chat.'
+        : e.status === 413 || e.status === 415 ? e.message
+          : 'Your message could not be sent. Please try again.')
       if (e.status === 409) setConversation((c) => (c ? { ...c, status: 'closed' } : c))
       throw e
     }
@@ -115,13 +118,14 @@ export default function ChatWidget() {
 
           <ChatMessages
             messages={messages}
+            loadFile={(m) => getAttachment(m.conversationId, m.id, who)}
             me="customer"
             empty={`Hi${user?.name ? ` ${user.name.split(' ')[0]}` : ''}! 👋 Ask us anything about our products or your order.`}
           />
 
           {closed && <p className="chat-note">This chat has ended. Write a new message to start another chat.</p>}
           {error && <p className="chat-error" role="alert">{error}</p>}
-          <ChatInput onSend={send} />
+          <ChatInput onSend={send} onSendFile={USE_CHAT_MOCK ? undefined : (file, body) => send(body, file)} />
         </section>
       )}
 

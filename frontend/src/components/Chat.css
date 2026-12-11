@@ -59,3 +59,32 @@ button.agent-item { cursor: pointer; } button.agent-item:hover { border-color: v
   .agent-chat:not(.has-selected) .agent-pane { display: none; }
   .agent-back { display: inline-block; }
 }
+
+/* ---- Files (Madde 13) ---- */
+.chat-clip { border: 0; background: none; font-size: 1.25rem; cursor: pointer; padding: 0 .2rem; }
+.chat-clip:disabled { opacity: .4; cursor: not-allowed; }
+.chat-attach-bar { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .4rem .8rem; font-size: .85rem; background: var(--soft); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.chat-attach-bar.error { background: #fbe9e7; color: var(--danger); }
+.chat-x.small { color: inherit; font-size: .9rem; background: none; border: 0; cursor: pointer; }
+.chat-image { display: block; max-width: 220px; max-height: 220px; border-radius: 10px; object-fit: cover; }
+.chat-video { display: block; max-width: 260px; border-radius: 10px; }
+.chat-file { display: grid; grid-template-columns: auto 1fr; gap: 0 .5rem; align-items: center; text-align: left; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; max-width: 240px; }
+.chat-file small { grid-column: 2; color: var(--muted); }
+.chat-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: .9rem; }
+
+/* ---- Customer details next to the agent's chat ---- */
+.agent-chat.with-info { grid-template-columns: 300px 1fr 280px; }
+.agent-info { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: .9rem 1rem; overflow-y: auto; font-size: .9rem; }
+.agent-info h3 { margin: .9rem 0 .4rem; font-size: .95rem; }
+.agent-info h3:first-child { margin-top: 0; }
+.agent-info ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.agent-info li { display: flex; justify-content: space-between; gap: .5rem; }
+.agent-info .muted { font-size: .85rem; }
+@media (max-width: 1100px) {
+  .agent-chat.with-info { grid-template-columns: 280px 1fr; }
+  .agent-info { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .agent-chat.with-info { grid-template-columns: 1fr; height: auto; }
+  .agent-chat.with-info .agent-pane { height: calc(100vh - 12rem); }
+}

@@ -6,11 +6,13 @@ const {
   identifyCaller, isAgent, canOpen, cleanMessage, toConversation, toMessage, MAX_MESSAGE_LENGTH,
 } = require('../lib/chatAccess');
 const { publishMessage, publishConversation } = require('../realtime/chatEvents');
+const { BUCKET, checkAttachment, storagePath } = require('../lib/chatFiles');
 
 const CONVERSATION_FIELDS = 'id, status, customer_id, agent_id, guest_token, created_at, claimed_at, closed_at, '
   + 'customer:profiles!chat_conversations_customer_id_fkey(full_name), '
   + 'agent:profiles!chat_conversations_agent_id_fkey(full_name)';
-const MESSAGE_FIELDS = 'id, conversation_id, sender_role, body, created_at';
+const MESSAGE_FIELDS = 'id, conversation_id, sender_role, body, created_at, '
+  + 'attachment_url, attachment_name, attachment_type, attachment_size';
 const MAX_MESSAGES_PER_REQUEST = 500;
 
 function serverError(res, error) {
@@ -46,14 +48,15 @@ async function firstMessages(conversationIds) {
   if (conversationIds.length === 0) return { firsts: {} };
   const { data, error } = await supabase
     .from('chat_messages')
-    .select('conversation_id, body, id')
+    .select('conversation_id, body, attachment_name, id')
     .in('conversation_id', conversationIds)
     .eq('sender_role', 'customer')
     .order('id', { ascending: true });
   if (error) return { error };
   const firsts = {};
   for (const row of data) {
-    if (!(row.conversation_id in firsts)) firsts[row.conversation_id] = row.body;
+    // A chat that starts with a file shows the file name in the queue
+    if (!(row.conversation_id in firsts)) firsts[row.conversation_id] = row.body ?? `📎 ${row.attachment_name || 'File'}`;
   }
   return { firsts };
 }
@@ -231,7 +234,150 @@ async function closeConversation(req, res) {
   return res.json(result.conversations[0]);
 }
 
+// POST /chat/conversations/:id/attachments?name=report.pdf  (body: the file itself,
+// Content-Type: its type, optional text in ?body=) -> 201 Message with an attachment (Madde 13)
+// Customers, guests and agents can all send files, with the same access rules as text.
+async function uploadAttachment(req, res) {
+  const checked = checkAttachment({
+    buffer: req.body,
+    contentType: req.headers['content-type'],
+    name: req.query.name,
+  });
+  if (checked.error) return res.status(checked.error.status).json({ error: checked.error.message });
+
+  const caption = req.query.body === undefined || req.query.body === '' ? null : cleanMessage(req.query.body);
+  if (req.query.body !== undefined && req.query.body !== '' && caption === null) {
+    return res.status(400).json({ error: `A message must be 1 to ${MAX_MESSAGE_LENGTH} characters` });
+  }
+
+  const row = await loadConversation(req, res);
+  if (!row) return undefined;
+  if (row.status === 'closed') return res.status(409).json({ error: 'This chat is closed' });
+
+  const path = storagePath(row.id, checked.type);
+  const { error: uploadError } = await supabase.storage.from(BUCKET)
+    .upload(path, req.body, { contentType: checked.type, upsert: false });
+  if (uploadError) return serverError(res, uploadError);
+
+  const caller = req.chatCaller;
+  const { data, error } = await supabase.from('chat_messages')
+    .insert({
+      conversation_id: row.id,
+      sender_id: caller.kind === 'user' ? caller.id : null,
+      sender_role: isAgent(caller) ? 'agent' : 'customer',
+      body: caption,
+      attachment_url: path,
+      attachment_name: checked.name,
+      attachment_type: checked.type,
+      attachment_size: checked.size,
+    })
+    .select(MESSAGE_FIELDS)
+    .single();
+  if (error) {
+    await supabase.storage.from(BUCKET).remove([path]); // no message, so no file left behind
+    return serverError(res, error);
+  }
+
+  const message = toMessage(data);
+  publishMessage(message);
+  if (row.status === 'waiting') publishConversation(toConversation(row, caption ?? `📎 ${checked.name}`));
+  return res.status(201).json(message);
+}
+
+// GET /chat/conversations/:id/messages/:messageId/attachment -> the file
+async function downloadAttachment(req, res) {
+  const messageId = Number(req.params.messageId);
+  if (!Number.isInteger(messageId) || messageId <= 0) return res.status(404).json({ error: 'File not found' });
+  const row = await loadConversation(req, res);
+  if (!row) return undefined;
+
+  const { data: message, error } = await supabase.from('chat_messages')
+    .select('id, attachment_url, attachment_name, attachment_type')
+    .eq('id', messageId)
+    .eq('conversation_id', row.id)
+    .maybeSingle();
+  if (error) return serverError(res, error);
+  if (!message || !message.attachment_url) return res.status(404).json({ error: 'File not found' });
+
+  const { data: file, error: downloadError } = await supabase.storage.from(BUCKET).download(message.attachment_url);
+  if (downloadError || !file) return serverError(res, downloadError || new Error('empty file'));
+  const buffer = Buffer.from(await file.arrayBuffer());
+
+  // Headers may only hold plain ASCII: an ASCII copy of the name, plus the real name encoded (RFC 5987)
+  const name = String(message.attachment_name || 'attachment');
+  const asciiName = name.normalize('NFKD').replace(/[^\x20-\x7e]/g, '').replace(/["\\]/g, '') || 'attachment';
+  res.set({
+    'Content-Type': message.attachment_type || 'application/octet-stream',
+    'Content-Length': buffer.length,
+    'Content-Disposition': `inline; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'private, max-age=300',
+  });
+  return res.status(200).send(buffer);
+}
+
+const one = (value) => (Array.isArray(value) ? value[0] : value);
+
+// GET /chat/conversations/:id/customer (agent of this chat only) -> what the agent needs
+// to help a logged-in customer (Madde 13): profile, cart, orders with delivery status,
+// and wishlist. A guest chat answers { guest: true }. Tax ID and payment data are never sent.
+async function getCustomerContext(req, res) {
+  const row = await loadConversation(req, res);
+  if (!row) return undefined;
+  if (!row.customer_id) return res.json({ guest: true });
+  const userId = row.customer_id;
+
+  const [profile, cart, orders, wishlist, account] = await Promise.all([
+    supabase.from('profiles').select('full_name, address, created_at').eq('id', userId).maybeSingle(),
+    supabase.from('cart_items').select('product_id, quantity, products(name, price, discount_rate)').eq('user_id', userId),
+    supabase.from('orders')
+      .select('id, status, total_amount, created_at, delivery_address, order_items(quantity, products(name))')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(10),
+    supabase.from('wishlist_items').select('product_id, created_at, products(name, price, discount_rate, stock)').eq('user_id', userId),
+    supabase.auth.admin.getUserById(userId).catch((error) => ({ error })),
+  ]);
+  const failed = [profile, cart, orders, wishlist].find((r) => r.error);
+  if (failed) return serverError(res, failed.error);
+
+  const price = (p) => (p ? Math.round(Number(p.price) * (1 - Number(p.discount_rate || 0) / 100) * 100) / 100 : null);
+  const p = profile.data || {};
+  return res.json({
+    guest: false,
+    customer: {
+      name: p.full_name || null,
+      email: account && account.data && account.data.user ? account.data.user.email : null,
+      address: p.address || null,
+      memberSince: p.created_at || null,
+    },
+    cart: (cart.data || []).map((item) => ({
+      productId: item.product_id,
+      name: (one(item.products) || {}).name || 'Product',
+      quantity: item.quantity,
+      price: price(one(item.products)),
+    })),
+    orders: (orders.data || []).map((order) => ({
+      id: order.id,
+      status: order.status,
+      total: Number(order.total_amount),
+      createdAt: order.created_at,
+      deliveryAddress: order.delivery_address,
+      items: (order.order_items || []).map((item) => ({ name: (one(item.products) || {}).name || 'Product', quantity: item.quantity })),
+    })),
+    wishlist: (wishlist.data || []).map((item) => ({
+      productId: item.product_id,
+      name: (one(item.products) || {}).name || 'Product',
+      price: price(one(item.products)),
+      inStock: ((one(item.products) || {}).stock || 0) > 0,
+    })),
+  });
+}
+
 module.exports = {
+  uploadAttachment,
+  downloadAttachment,
+  getCustomerContext,
   chatCaller,
   agentOnly,
   startConversation,

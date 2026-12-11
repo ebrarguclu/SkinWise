@@ -76,14 +76,26 @@ function toConversation(row, firstMessage = null) {
   };
 }
 
+// The storage path (attachment_url) is never sent: the file is downloaded through
+// GET /chat/conversations/:id/messages/:messageId/attachment, which checks access.
 function toMessage(row) {
-  return {
+  const message = {
     id: row.id,
     conversationId: row.conversation_id,
     senderRole: row.sender_role,
     body: row.body,
     createdAt: row.created_at,
   };
+  if (row.attachment_url) {
+    const type = row.attachment_type || 'application/octet-stream';
+    message.attachment = {
+      name: row.attachment_name || 'attachment',
+      type,
+      size: row.attachment_size || null,
+      kind: type.startsWith('image/') ? 'image' : type.startsWith('video/') ? 'video' : 'file',
+    };
+  }
+  return message;
 }
 
 module.exports = {

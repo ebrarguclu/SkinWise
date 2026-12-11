@@ -84,3 +84,25 @@ Socket.IO or Supabase Realtime, only `usePolling` in the chat screens needs to c
 The login is shared by all tabs of a browser, so do not refresh the guest tab after logging in as the agent:
 after a refresh it would be logged in as the agent too. With the real backend this limit goes away,
 because two different browsers can be used.
+
+## Files (Madde 13)
+
+A message can carry one file: a PDF, an image (PNG, JPG, GIF, WebP) or a video (MP4, MOV, WebM), at most 10 MB.
+The type is checked from the file's first bytes. Files are kept in the private Supabase Storage bucket
+`chat-attachments` and are only read through the backend, with the same access rules as the messages.
+
+| Method and path | Body | Answer |
+|---|---|---|
+| `POST /chat/conversations/:id/attachments?name=<file name>&body=<optional text>` | the file itself, `Content-Type` = its type | `201` Message with `attachment` |
+| `GET /chat/conversations/:id/messages/:messageId/attachment` | | `200` the file |
+
+A Message with a file has `"attachment": { "name": "invoice.pdf", "type": "application/pdf", "size": 52344, "kind": "file" }`
+(`kind` is `image`, `video` or `file`). The storage path is never sent.
+
+## Customer details for the agent (Madde 13)
+
+| Method and path | Answer |
+|---|---|
+| `GET /chat/conversations/:id/customer` (the agent who claimed the chat) | `{ guest: true }` for a guest, otherwise `{ guest: false, customer: { name, email, address, memberSince }, cart: [...], orders: [{ id, status, total, createdAt, deliveryAddress, items }], wishlist: [...] }` |
+
+The tax ID and payment details are never sent.
