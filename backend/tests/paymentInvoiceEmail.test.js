@@ -27,7 +27,10 @@ function mockDb({ cart = [{ product_id: 3, quantity: 1 }], stock = 20 } = {}) {
       return { select: () => ({ in: () => Promise.resolve({ data: [{ id: 3, name: 'Serum', final_price: 22.99, stock }], error: null }) }) };
     }
     if (table === 'profiles') {
-      return { select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { address: 'Tuzla' }, error: null }) }) }) };
+      return {
+        select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { address: 'Tuzla' }, error: null }) }) }),
+        update: () => ({ eq: () => Promise.resolve({ error: null }) }), // checkout saves the tax ID
+      };
     }
     if (table === 'orders') {
       return {
@@ -59,7 +62,7 @@ describe('POST /payments emails the invoice', () => {
     mockDb();
     sendInvoiceEmailSafely.mockResolvedValue({ sent: true });
     const res = mockRes();
-    await pay({ user, body: { card: card() } }, res);
+    await pay({ user, body: { card: card(), taxId: '12345678901' } }, res);
 
     expect(res.status).toHaveBeenCalledWith(201);
     expect(sendInvoiceEmailSafely).toHaveBeenCalledTimes(1);
@@ -70,7 +73,7 @@ describe('POST /payments emails the invoice', () => {
     mockDb();
     sendInvoiceEmailSafely.mockResolvedValue({ sent: false, reason: 'SEND_FAILED' });
     const res = mockRes();
-    await pay({ user, body: { card: card() } }, res);
+    await pay({ user, body: { card: card(), taxId: '12345678901' } }, res);
 
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json.mock.calls[0][0].order).toMatchObject({ id: 42 });
@@ -79,7 +82,7 @@ describe('POST /payments emails the invoice', () => {
   test('no email when the bank declines the payment', async () => {
     mockDb();
     const res = mockRes();
-    await pay({ user, body: { card: card({ number: '4000 0000 0000 9995' }) } }, res);
+    await pay({ user, body: { card: card({ number: '4000 0000 0000 9995' }), taxId: '12345678901' } }, res);
 
     expect(res.status).toHaveBeenCalledWith(402);
     expect(sendInvoiceEmailSafely).not.toHaveBeenCalled();
@@ -88,7 +91,7 @@ describe('POST /payments emails the invoice', () => {
   test('no email when the order cannot be placed (not enough stock)', async () => {
     mockDb({ cart: [{ product_id: 3, quantity: 5 }], stock: 2 });
     const res = mockRes();
-    await pay({ user, body: { card: card() } }, res);
+    await pay({ user, body: { card: card(), taxId: '12345678901' } }, res);
 
     expect(res.status).toHaveBeenCalledWith(409);
     expect(sendInvoiceEmailSafely).not.toHaveBeenCalled();

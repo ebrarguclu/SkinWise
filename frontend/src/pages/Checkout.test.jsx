@@ -9,7 +9,7 @@ const cart = vi.hoisted(() => ({ value: null }))
 const pay = vi.hoisted(() => vi.fn())
 const navigate = vi.hoisted(() => vi.fn())
 vi.mock('../context/CartContext.jsx', () => ({ useCart: () => cart.value }))
-vi.mock('../context/AuthContext.jsx', () => ({ useAuth: () => ({ user: { fullName: 'Ebrar Guclu', address: 'Tuzla, Istanbul' } }) }))
+vi.mock('../context/AuthContext.jsx', () => ({ useAuth: () => ({ user: { fullName: 'Ebrar Guclu', address: 'Tuzla, Istanbul', taxId: '12345678901' } }) }))
 vi.mock('../api/payments.js', () => ({ payOrder: pay }))
 vi.mock('react-router-dom', async (load) => ({ ...(await load()), useNavigate: () => navigate }))
 
@@ -63,6 +63,7 @@ describe('Checkout page', () => {
     await waitFor(() => expect(navigate).toHaveBeenCalled())
     expect(pay).toHaveBeenCalledWith({
       card: { name: 'Ebrar Guclu', number: '4242 4242 4242 4242', expiry: '12/30', cvc: '123' },
+      taxId: '12345678901',
       deliveryAddress: 'Tuzla, Istanbul',
     })
     expect(cart.value.refresh).toHaveBeenCalled()
@@ -78,6 +79,17 @@ describe('Checkout page', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Insufficient funds on this card.')
     expect(navigate).not.toHaveBeenCalled()
     expect(cart.value.refresh).not.toHaveBeenCalled()
+  })
+
+  test('tax ID is filled from the profile and a wrong one stops the payment', () => {
+    show(<Checkout />)
+    expect(screen.getByLabelText('Tax ID').value).toBe('12345678901')
+    fireEvent.change(screen.getByLabelText('Tax ID'), { target: { value: '12ab3' } })
+    expect(screen.getByLabelText('Tax ID').value).toBe('123')
+    fillCard()
+    fireEvent.click(screen.getByRole('button', { name: /^Pay/ }))
+    expect(screen.getByText('Tax ID must be 10 or 11 digits')).toBeTruthy()
+    expect(pay).not.toHaveBeenCalled()
   })
 
   test('an empty cart cannot be paid', () => {

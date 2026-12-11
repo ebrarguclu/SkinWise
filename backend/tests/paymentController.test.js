@@ -18,7 +18,7 @@ const cream = { id: 7, name: 'Rich Barrier Cream', final_price: 16.99, stock: 5 
 // Fake tables. Returns what was written so the tests can check it.
 function mockDb({ cart = [{ product_id: 3, quantity: 2 }, { product_id: 7, quantity: 1 }],
                   products = [serum, cream], address = 'Tuzla, Istanbul', paymentError = null } = {}) {
-  const written = { orders: [], orderItems: [], payments: [], cartCleared: false };
+  const written = { orders: [], orderItems: [], payments: [], profileUpdates: [], cartCleared: false };
   supabase.from.mockImplementation((table) => {
     if (table === 'cart_items') {
       return {
@@ -30,7 +30,10 @@ function mockDb({ cart = [{ product_id: 3, quantity: 2 }, { product_id: 7, quant
       return { select: () => ({ in: () => Promise.resolve({ data: products, error: null }) }) };
     }
     if (table === 'profiles') {
-      return { select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { address }, error: null }) }) }) };
+      return {
+        select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { address }, error: null }) }) }),
+        update: (row) => ({ eq: (col, id) => { written.profileUpdates.push({ ...row, id }); return Promise.resolve({ error: null }); } }),
+      };
     }
     if (table === 'orders') {
       return {
@@ -56,7 +59,8 @@ function mockDb({ cart = [{ product_id: 3, quantity: 2 }, { product_id: 7, quant
 }
 
 const card = (over = {}) => ({ name: 'Ebrar Guclu', number: '4242 4242 4242 4242', expiry: '12/30', cvc: '123', ...over });
-const request = (body) => ({ user: { id: 'user-1' }, body });
+// Every checkout sends a tax ID; tests that check it pass their own.
+const request = (body) => ({ user: { id: 'user-1' }, body: { taxId: '12345678901', ...body } });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -231,5 +235,32 @@ describe('POST /payments lowers the stock (DP-41, DP-42)', () => {
     expect(res.status).toHaveBeenCalledWith(500);
     expect(written.orders).toEqual([]);
     expect(written.payments).toEqual([]);
+  });
+
+  test('missing or wrong tax ID: 400 with the field, nothing is saved and the bank is not asked', async () => {
+    const written = mockDb();
+    const res = mockRes();
+    await pay(request({ card: card(), taxId: '12ab' }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json.mock.calls[0][0].fields).toEqual({ taxId: 'Tax ID must be 10 or 11 digits' });
+    expect(supabase.from).not.toHaveBeenCalled();
+    expect(written.orders).toEqual([]);
+
+    const empty = mockRes();
+    await pay(request({ card: card(), taxId: '' }), empty);
+    expect(empty.json.mock.calls[0][0].fields).toEqual({ taxId: 'Enter your tax ID' });
+  });
+
+  test('approved: the tax ID typed at checkout is saved to the profile for the invoice', async () => {
+    const written = mockDb();
+    await pay(request({ card: card(), taxId: '123 4567 890' }), mockRes());
+    expect(written.profileUpdates).toEqual([{ tax_id: '1234567890', id: 'user-1' }]);
+  });
+
+  test('declined: the tax ID is not saved', async () => {
+    const written = mockDb();
+    await pay(request({ card: card({ number: '4000 0000 0000 0002' }), taxId: '1234567890' }), mockRes());
+    expect(written.profileUpdates).toEqual([]);
   });
 });

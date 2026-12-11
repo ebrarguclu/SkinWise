@@ -1,6 +1,8 @@
 // Unit tests for the checkout card form rules.
 import { describe, expect, test } from 'vitest'
-import { formatCardNumber, formatCvc, formatExpiry, paymentErrorMessage, validateCard } from './card.js'
+import {
+  cardBrand, formatCardNumber, formatCvc, formatExpiry, paymentErrorMessage, previewNumber, validateCard,
+} from './card.js'
 
 const NOW = new Date('2026-12-03T12:00:00')
 const card = (over) => ({ name: 'Ebrar Guclu', number: '4242 4242 4242 4242', expiry: '12/28', cvc: '123', ...over })
@@ -56,5 +58,35 @@ describe('paymentErrorMessage', () => {
   })
   test('anything else gives a general message', () => {
     expect(paymentErrorMessage(new Error('Failed to fetch'))).toBe('The payment could not be completed. Please try again.')
+  })
+})
+
+describe('cardBrand (shown on the card preview)', () => {
+  test('Visa starts with 4', () => {
+    expect(cardBrand('4242 4242 4242 4242')).toBe('visa')
+  })
+  test('Mastercard starts with 51-55 or 2221-2720', () => {
+    expect(cardBrand('5555 5555')).toBe('mastercard')
+    expect(cardBrand('2221 00')).toBe('mastercard')
+    expect(cardBrand('2721 00')).toBeNull()
+  })
+  test('Troy starts with 9792', () => {
+    expect(cardBrand('9792 1234')).toBe('troy')
+  })
+  test('unknown or empty number has no brand', () => {
+    expect(cardBrand('')).toBeNull()
+    expect(cardBrand('1234')).toBeNull()
+  })
+})
+
+describe('previewNumber (card preview while typing)', () => {
+  test('typed digits are shown and the rest are dots, in groups of 4', () => {
+    expect(previewNumber('4242 42')).toBe('4242 42•• •••• ••••')
+  })
+  test('an empty field shows only dots', () => {
+    expect(previewNumber('')).toBe('•••• •••• •••• ••••')
+  })
+  test('a full number is shown as typed', () => {
+    expect(previewNumber('4242424242424242')).toBe('4242 4242 4242 4242')
   })
 })
