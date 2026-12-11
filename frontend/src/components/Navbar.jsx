@@ -49,7 +49,7 @@ export default function Navbar() {
   const handleLogout = async () => {
     close()
     await logout()
-    toast.info('Logged out')
+    toast.info("You've been logged out")
     navigate('/')
   }
 
