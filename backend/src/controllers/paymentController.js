@@ -7,24 +7,28 @@ const { prepareOrder, saveOrder } = require('./orderController');
 const { sendInvoiceEmailSafely } = require('../lib/invoiceEmail');
 const { maskCardNumbers } = require('../lib/redact');
 const { reserveStock, releaseStock } = require('../lib/stock');
+const { normalizeTaxId, validateTaxId } = require('../lib/taxId');
 
 // POST /payments
-// body: { card: { name, number, expiry: 'MM/YY', cvc }, deliveryAddress?: string }
+// body: { card: { name, number, expiry: 'MM/YY', cvc }, taxId: string, deliveryAddress?: string }
 //
-// 1) check the card details             -> 400 { error, fields }
+// 1) check the card details and tax ID  -> 400 { error, fields }
 // 2) check the cart, stock and address  -> 400 / 409 (same answers as POST /orders)
 // 3) lower the stock (DP-41, DP-42)     -> 409 when someone else just bought the last items
 // 4) ask the mock bank                  -> 402 { error, reason } when declined (stock is given back)
 // 5) save the order (status processing) and empty the cart
-// 6) save the payment: amount, last 4 digits and a hash, never the full number or CVV
+// 6) save the payment: amount, last 4 digits and a hash, never the full number or CVV;
+//    save the tax ID to the profile so the invoice shows it
 // 7) email the PDF invoice (DP-57); a failed email is only logged
 // -> 201 { order, payment: { status, amount, cardLast4 } }
 async function pay(req, res) {
   const userId = req.user.id; // only from the token
-  const { card, deliveryAddress } = req.body || {};
+  const { card, deliveryAddress, taxId } = req.body || {};
 
-  // 1) Card format. The frontend checks this too, but the backend never trusts it.
+  // 1) Card format and tax ID. The frontend checks these too, but the backend never trusts it.
   const fields = validateCard(card);
+  const taxIdError = validateTaxId(taxId);
+  if (taxIdError) fields.taxId = taxIdError;
   if (Object.keys(fields).length > 0) {
     return res.status(400).json({ error: 'Please check your card details', fields });
   }
@@ -65,6 +69,14 @@ async function pay(req, res) {
     status: 'approved',
   });
   if (paymentError) console.error('Order paid but the payment could not be saved:', maskCardNumbers(paymentError.message));
+
+  //    The tax ID typed at checkout is saved to the profile, because the invoice
+  //    (screen, PDF and email) reads it from there. A failure is only logged.
+  const { error: taxIdSaveError } = await supabase
+    .from('profiles')
+    .update({ tax_id: normalizeTaxId(taxId) })
+    .eq('id', userId);
+  if (taxIdSaveError) console.error('Order paid but the tax ID could not be saved:', taxIdSaveError.message);
 
   // 7) Email the PDF invoice (Jira DP-57). Never throws: a failed email is only logged
   //    and does not cancel the paid order.
