@@ -97,7 +97,7 @@ describe('mailer settings (.env)', () => {
     mockMailServer();
     return sendInvoiceEmail(user, '42').then(() => {
       expect(nodemailer.createTransport).toHaveBeenCalledWith(expect.objectContaining({
-        auth: { user: SMTP_ENV.SMTP_USER, pass: SMTP_ENV.SMTP_PASS },
+        auth: { user: SMTP_ENV.SMTP_USER, pass: 'abcdefghijklmnop' },
       }));
     });
   });

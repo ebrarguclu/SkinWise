@@ -16,7 +16,8 @@ function smtpOptions(env = process.env) {
     host: env.SMTP_HOST,
     port,
     secure: port === 465,
-    auth: { user: env.SMTP_USER, pass: env.SMTP_PASS },
+    // Gmail shows app passwords in groups of four ("abcd efgh ..."); the spaces are not part of it
+    auth: { user: env.SMTP_USER, pass: String(env.SMTP_PASS || '').replace(/\s+/g, '') },
     // Give up quickly if the mail server does not answer, so checkout never hangs
     connectionTimeout: 10000,
     greetingTimeout: 10000,
