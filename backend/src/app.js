@@ -9,6 +9,7 @@ const cartRoutes = require('./routes/cartRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const adminReviewRoutes = require('./routes/adminReviewRoutes');
 const adminDeliveryRoutes = require('./routes/adminDeliveryRoutes');
+const wishlistRoutes = require('./routes/wishlistRoutes');
 const { errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
@@ -27,6 +28,7 @@ app.use('/cart', cartRoutes);
 app.use('/payments', paymentRoutes); // checkout: mock bank + order
 app.use('/admin/reviews', adminReviewRoutes); // comment moderation (product_manager)
 app.use('/admin/deliveries', adminDeliveryRoutes); // delivery list (product_manager)
+app.use('/wishlist', wishlistRoutes); // customer wishlist (Madde 14)
 
 // Bozuk JSON, cok buyuk istek ve beklenmeyen hatalar icin JSON cevap (DP-44)
 app.use(errorHandler);

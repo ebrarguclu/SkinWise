@@ -43,7 +43,7 @@ export default function App() {
         <Route path="/orders" element={<RequireAuth><Orders /></RequireAuth>} />
         <Route path="/orders/:id/confirmation" element={<RequireAuth><OrderConfirmation /></RequireAuth>} />
         <Route path="/orders/:id/invoice" element={<RequireAuth><Invoice /></RequireAuth>} />
-        <Route path="/wishlist" element={<Wishlist />} />
+        <Route path="/wishlist" element={<RequireAuth><Wishlist /></RequireAuth>} />
         <Route path="*" element={<NotFound />} />
       </Route>
 
