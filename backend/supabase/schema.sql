@@ -153,6 +153,7 @@ create table public.orders (
 );
 create index orders_user_id_idx    on public.orders (user_id);
 create index orders_created_at_idx on public.orders (created_at);
+create index orders_status_idx     on public.orders (status);
 
 create table public.order_items (
   id         bigint generated always as identity primary key,
@@ -239,6 +240,8 @@ create table public.refund_requests (
   decided_at    timestamptz
 );
 create index refund_requests_order_item_id_idx on public.refund_requests (order_item_id);
+create index refund_requests_user_id_idx on public.refund_requests (user_id);
+create index refund_requests_status_idx  on public.refund_requests (status);
 
 
 -- ---------------------------------------------------------------------
@@ -266,11 +269,19 @@ create table public.chat_messages (
   sender_id       uuid references public.profiles (id) on delete set null,  -- bos = misafir
   sender_role     text not null check (sender_role in ('customer', 'agent')),
   body            text,
-  attachment_url  text,
+  attachment_url  text,                     -- path in the private "chat-attachments" bucket
+  attachment_name text,
+  attachment_type text,
+  attachment_size integer check (attachment_size is null or attachment_size > 0),
   created_at      timestamptz not null default now(),
   check (body is not null or attachment_url is not null)  -- bos mesaj olmaz
 );
 create index chat_messages_conversation_id_idx on public.chat_messages (conversation_id);
+
+-- Chat files are kept in a private bucket and read only through the backend (Madde 13)
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('chat-attachments', 'chat-attachments', false, 10485760)
+on conflict (id) do nothing;
 
 
 -- ---------------------------------------------------------------------

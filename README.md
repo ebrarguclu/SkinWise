@@ -78,6 +78,8 @@ npm test        # runs the unit tests
 
 The tables, security rules and sample data are in `backend/supabase/schema.sql`, and the 50 products are in `backend/supabase/seed_products.sql`. Run them in the Supabase SQL Editor only when setting up a new Supabase project.
 
+On the existing team project, run the files in `backend/supabase/migrations/` that were added after it was set up, oldest first. `2026-12-11_remaining_requirements.sql` adds the chat file columns and the private `chat-attachments` storage bucket; without it the live chat cannot load messages.
+
 ## Live chat (real time)
 
 Customers and guests can chat with a support agent (requirement 13). The REST API is under `/chat`
