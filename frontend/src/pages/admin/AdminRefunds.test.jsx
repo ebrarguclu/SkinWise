@@ -39,6 +39,14 @@ describe('AdminRefunds (Madde 16)', () => {
     expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('$14.39'))
   })
 
+  test('does not promise an email when email is not set up on the server', async () => {
+    fetchRefunds.mockResolvedValue([request()])
+    decideRefund.mockResolvedValue(request({ status: 'approved', emailsOn: false }))
+    render(<AdminRefunds />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('No email sent')))
+  })
+
   test('nothing happens when the manager does not confirm', async () => {
     window.confirm = vi.fn(() => false)
     fetchRefunds.mockResolvedValue([request()])

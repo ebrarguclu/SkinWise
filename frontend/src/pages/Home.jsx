@@ -29,9 +29,9 @@ export default function Home() {
         <div>
           <span className="tag">Shopping made for your skin</span>
           <h1>Find the right product <em>without guessing.</em></h1>
-          <p>Take a short skin quiz and SkinWise will mark every product for your skin type, sensitivity and concerns.</p>
+          <p>Every product shows its skin type, labels like vegan or fragrance-free, and ratings from customers who bought it.</p>
           <div className="row gap wrap">
-            <Button to="/register">Take the skin quiz</Button>
+            <Button to="/register">Create an account</Button>
             <Button to="/products" variant="outline">Explore products</Button>
           </div>
         </div>
@@ -79,7 +79,7 @@ export default function Home() {
 
       <section className="section picked">
         <h2>Picked for you</h2>
-        <p>Log in and finish your skin quiz to see personal recommendations here.</p>
+        <p>Log in to save products to your wishlist. We email you when they go on sale.</p>
         <Button to="/login">Log in</Button>
       </section>
 

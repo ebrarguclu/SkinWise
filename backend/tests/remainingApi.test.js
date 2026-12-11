@@ -3,7 +3,7 @@
 // order status, stock, discounts, wishlist, profile and chat files.
 jest.mock('../src/config/supabaseClient', () => require('./helpers/fakeSupabase').client);
 jest.mock('../src/config/supabaseFactory', () => require('./helpers/fakeSupabase').factory);
-jest.mock('../src/lib/mailer', () => ({ sendMail: jest.fn(async () => ({})) }));
+jest.mock('../src/lib/mailer', () => ({ sendMail: jest.fn(async () => ({})), isEmailConfigured: () => true }));
 
 const fake = require('./helpers/fakeSupabase');
 const { sendMail } = require('../src/lib/mailer');
@@ -174,6 +174,17 @@ describe('product manager (Madde 12)', () => {
     expect(fake.db.wishlist_items).toHaveLength(0);
   });
 
+  test('a removed product that was never ordered no longer blocks deleting its category', async () => {
+    fake.db.products.push(
+      { id: 90, category_id: 2, name: 'Removed, never ordered', price: 5, stock: 0, is_active: false },
+      { id: 91, category_id: 2, name: 'Removed, ordered once', price: 5, stock: 0, is_active: false },
+    );
+    fake.db.order_items.push({ id: 900, order_id: 51, product_id: 91, quantity: 1, unit_price: 5 });
+    await call('DELETE', '/admin/catalog/categories/2', 't-pm');
+    expect(product(90)).toBeUndefined(); // deleted for real
+    expect(product(91)).toBeTruthy(); // kept: an old order points to it
+  });
+
   test('a category with products cannot be deleted; an empty one can', async () => {
     expect((await call('DELETE', '/admin/catalog/categories/1', 't-pm')).status).toBe(409);
     expect((await call('DELETE', '/admin/catalog/categories/2', 't-pm')).status).toBe(204);
@@ -189,7 +200,7 @@ describe('sales manager (Madde 11)', () => {
     fake.db.wishlist_items.push({ user_id: 'u-ayse', product_id: 3 }, { user_id: 'u-mert', product_id: 7 });
     const res = await call('POST', '/admin/sales/discounts', 't-sm', { productIds: [3], rate: 25 });
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ products: [{ id: 3, name: 'Niacinamide Serum', price: 20, discountRate: 25, finalPrice: 15 }], notified: 1 });
+    expect(res.body).toEqual({ products: [{ id: 3, name: 'Niacinamide Serum', price: 20, discountRate: 25, finalPrice: 15 }], notified: 1, emailsOn: true });
     expect(product(3).discount_rate).toBe(25);
     await new Promise((r) => setImmediate(r));
     expect(sendMail).toHaveBeenCalledTimes(1);

@@ -9,7 +9,8 @@ import StarRating from './StarRating.jsx'
 
 // Rating + comment form. It is shown only to users who may review this product.
 // access: 'loading' | 'login' | 'allowed' | 'blocked' | 'failed'
-export default function ReviewForm({ productId }) {
+// onReviewed: called after a review is saved, so the page can show the new rating at once
+export default function ReviewForm({ productId, onReviewed }) {
   const { user, loading: authLoading } = useAuth()
   const location = useLocation()
   const [access, setAccess] = useState({ state: 'loading', reason: null, message: '' })
@@ -49,6 +50,7 @@ export default function ReviewForm({ productId }) {
     try {
       await createReview(productId, { rating, comment })
       setDoneMessage(successMessage(comment))
+      onReviewed?.()
     } catch (error) {
       setFormError(reviewErrorMessage(error)) // typed text and stars stay as they are
     } finally {

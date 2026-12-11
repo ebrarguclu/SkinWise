@@ -44,6 +44,11 @@ export default function ProductDetail() {
     return () => { ignore = true }
   }, [id])
 
+  // The rating counts at once (no approval), so the stars at the top are refreshed after a review
+  const refreshRating = () => {
+    fetchProduct(id).then((fresh) => setState((s) => ({ ...s, product: fresh }))).catch(() => {})
+  }
+
   if (loading) return <p className="muted">Loading product…</p>
   if (error) return <EmptyState icon="⚠️" title="Product could not be loaded" text="Please try again later." actionLabel="Back to shop" actionTo="/products" />
   if (!product) return <EmptyState icon="❓" title="Product not found" actionLabel="Back to shop" actionTo="/products" />
@@ -118,7 +123,7 @@ export default function ProductDetail() {
           <h3>Reviews</h3>
           <ReviewList productId={product.id} />
           <hr />
-          <ReviewForm productId={product.id} />
+          <ReviewForm productId={product.id} onReviewed={refreshRating} />
         </div>
       </div>
     </div>

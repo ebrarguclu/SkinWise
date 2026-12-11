@@ -22,11 +22,12 @@ async function listDeliveries(req, res) {
     return res.status(400).json({ error: `Status must be one of: ${DELIVERY_STATUSES.join(', ')}` });
   }
 
-  // Only full_name is read from profiles: no user_id, email, tax_id or payment data.
+  // Madde 12: the delivery list has a customer ID. Only a short form of it (the first
+  // 8 characters) is sent, with the name; no email, tax_id or payment data.
   let query = supabase
     .from('order_items')
     .select('id, order_id, quantity, unit_price, products(id, name), '
-      + 'orders!inner(status, delivery_address, created_at, profiles(full_name))');
+      + 'orders!inner(status, delivery_address, created_at, user_id, profiles(full_name))');
   query = status === undefined
     ? query.in('orders.status', DELIVERY_STATUSES)
     : query.eq('orders.status', status);
@@ -47,6 +48,7 @@ async function listDeliveries(req, res) {
       id: row.id,
       orderId: row.order_id,
       customer: name || 'Unknown customer',
+      customerId: typeof order.user_id === 'string' ? order.user_id.slice(0, 8) : null,
       product: product ? { id: product.id, name: product.name } : null,
       quantity: row.quantity,
       total: totalCents / 100,

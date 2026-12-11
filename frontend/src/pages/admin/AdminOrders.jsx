@@ -101,7 +101,7 @@ export default function AdminOrders() {
                   <th className="adl-num">Qty</th>
                   <th className="adl-num">Total</th>
                   <th>Address</th>
-                  <th>Status</th>
+                  <th>Delivered?</th>
                 </tr>
               </thead>
               <tbody>
@@ -111,8 +111,8 @@ export default function AdminOrders() {
                     <td className="adl-nowrap">#{d.id}</td>
                     <td className="adl-nowrap">#{d.orderId}</td>
                     <td className="adl-nowrap">{formatOrderDate(d.createdAt)}</td>
-                    <td>{d.customer}</td>
-                    <td>{d.product ? d.product.name : 'Product no longer available'}</td>
+                    <td>{d.customer}{d.customerId && <small className="muted block">ID {d.customerId}</small>}</td>
+                    <td>{d.product ? d.product.name : 'Product no longer available'}{d.product && <small className="muted block">ID {d.product.id}</small>}</td>
                     <td className="adl-num">{d.quantity}</td>
                     <td className="adl-num">{formatPrice(d.total)}</td>
                     <td className="adl-address">{d.address}</td>

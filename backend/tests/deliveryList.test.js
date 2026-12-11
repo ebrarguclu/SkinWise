@@ -116,6 +116,7 @@ describe('GET /admin/deliveries', () => {
       id: 41,
       orderId: 17,
       customer: 'Ada Yilmaz',
+      customerId: null, // the fixture row has no user_id
       product: { id: 3, name: 'Niacinamide Serum' },
       quantity: 3,
       total: 59.97,
@@ -176,12 +177,12 @@ describe('GET /admin/deliveries', () => {
     await get('/admin/deliveries');
     const selected = callsOf('select')[0][1];
     expect(selected).toContain('profiles(full_name)');
-    for (const secret of ['user_id', 'email', 'tax_id', 'card', 'payments']) {
+    for (const secret of ['email', 'tax_id', 'card', 'payments']) {
       expect(selected).not.toContain(secret);
     }
   });
 
-  test('never returns user_id, email, tax_id or card data', async () => {
+  test('sends a short customer ID (Madde 12) but never the full user id, email, tax_id or card data', async () => {
     mockState.result = {
       data: [row({
         user_id: 'u-1',
@@ -189,7 +190,7 @@ describe('GET /admin/deliveries', () => {
           status: 'delivered',
           delivery_address: 'Tuzla',
           created_at: '2026-12-01T10:00:00Z',
-          user_id: 'u-1',
+          user_id: '0f3c9a12-aaaa-bbbb-cccc-1234567890ab',
           profiles: { full_name: 'Ada Yilmaz', email: 'ada@example.test', tax_id: '123456', card_last4: '4242' },
         },
       })],
@@ -197,9 +198,10 @@ describe('GET /admin/deliveries', () => {
     };
     const res = await get('/admin/deliveries');
     expect(Object.keys(res.body[0]).sort()).toEqual(
-      ['address', 'createdAt', 'customer', 'id', 'orderId', 'product', 'quantity', 'status', 'total'],
+      ['address', 'createdAt', 'customer', 'customerId', 'id', 'orderId', 'product', 'quantity', 'status', 'total'],
     );
-    expect(JSON.stringify(res.body)).not.toMatch(/u-1|ada@example|123456|4242/);
+    expect(res.body[0].customerId).toBe('0f3c9a12');
+    expect(JSON.stringify(res.body)).not.toMatch(/1234567890ab|ada@example|123456|4242/);
   });
 
   test('handles a missing name, a missing product and list-shaped embeds', async () => {

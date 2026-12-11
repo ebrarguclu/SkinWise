@@ -196,20 +196,20 @@ test('GET /products?q= returns 400 for a too long or repeated search without que
   expect(supabase.from).not.toHaveBeenCalled();
 });
 
-test('GET /products?sort=price-asc sorts by price, cheapest first', async () => {
+test('GET /products?sort=price-asc sorts by the price customers pay (discount included), cheapest first', async () => {
   const query = mockChainQuery({ data: [], error: null });
 
   await getAllProducts({ query: { sort: 'price-asc' } }, mockRes());
 
-  expect(query.order.mock.calls).toEqual([['price', { ascending: true }], ['id', { ascending: true }]]);
+  expect(query.order.mock.calls).toEqual([['final_price', { ascending: true }], ['id', { ascending: true }]]);
 });
 
-test('GET /products?sort=price-desc sorts by price, most expensive first', async () => {
+test('GET /products?sort=price-desc sorts by the price customers pay (discount included), most expensive first', async () => {
   const query = mockChainQuery({ data: [], error: null });
 
   await getAllProducts({ query: { sort: 'price-desc' } }, mockRes());
 
-  expect(query.order.mock.calls).toEqual([['price', { ascending: false }], ['id', { ascending: true }]]);
+  expect(query.order.mock.calls).toEqual([['final_price', { ascending: false }], ['id', { ascending: true }]]);
 });
 
 test('GET /products?sort=popular sorts by units sold, then by rating', async () => {
@@ -245,7 +245,7 @@ test('GET /products sorts search results too (category + search + sort together)
 
   expect(query.eq).toHaveBeenCalledWith('category', 'serum');
   expect(query.or).toHaveBeenCalledWith(filterFor('vitamin'));
-  expect(query.order).toHaveBeenCalledWith('price', { ascending: false });
+  expect(query.order).toHaveBeenCalledWith('final_price', { ascending: false });
   expect(res.status).toHaveBeenCalledWith(200);
 });
 

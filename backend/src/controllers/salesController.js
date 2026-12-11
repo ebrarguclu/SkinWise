@@ -6,6 +6,7 @@ const { cleanPrice, cleanDiscount, discountedPrice } = require('../lib/productRu
 const { parseRange, revenueReport } = require('../lib/revenue');
 const { releaseStock } = require('../lib/stock');
 const { notifyDiscount, notifyRefund } = require('../lib/notify');
+const { isEmailConfigured } = require('../lib/mailer');
 
 const MAX_ROWS = 5000;
 const REFUND_STATUSES = ['requested', 'approved', 'rejected'];
@@ -109,7 +110,8 @@ async function setDiscount(req, res) {
     }
   }
 
-  return res.status(200).json({ products, notified });
+  // emailsOn: false when SMTP is not set up in .env, so the screen does not promise an email
+  return res.status(200).json({ products, notified, emailsOn: isEmailConfigured() });
 }
 
 function toRefund(row) {
@@ -185,7 +187,7 @@ async function decideRefund(req, res) {
       orderId: refund.orderId,
     }));
   }
-  return res.status(200).json(refund);
+  return res.status(200).json({ ...refund, emailsOn: isEmailConfigured() });
 }
 
 // GET /admin/sales/revenue?from=2026-12-01&to=2026-12-31 -> { from, to, totals, days }

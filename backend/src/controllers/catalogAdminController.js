@@ -162,6 +162,26 @@ async function createCategory(req, res) {
   return res.status(201).json({ ...data, productCount: 0 });
 }
 
+// Hard-deletes the products of a category that are off sale and have no order lines.
+// Their reviews, cart and wishlist rows go with them (on delete cascade).
+async function deleteUnusedRemovedProducts(categoryId) {
+  const { data: removed, error } = await supabase.from('products').select('id')
+    .eq('category_id', categoryId).eq('is_active', false);
+  if (error) return { error };
+  if (!removed || removed.length === 0) return { deleted: 0 };
+
+  const ids = removed.map((p) => p.id);
+  const { data: ordered, error: orderError } = await supabase.from('order_items').select('product_id').in('product_id', ids);
+  if (orderError) return { error: orderError };
+  const keep = new Set((ordered || []).map((o) => o.product_id));
+  const unused = ids.filter((pid) => !keep.has(pid));
+  if (unused.length === 0) return { deleted: 0 };
+
+  const { error: deleteError } = await supabase.from('products').delete().in('id', unused).eq('is_active', false);
+  if (deleteError) return { error: deleteError };
+  return { deleted: unused.length };
+}
+
 // DELETE /admin/catalog/categories/:id -> 204, or 409 while products still use it
 async function removeCategory(req, res) {
   const id = toId(req.params.id);
@@ -173,6 +193,12 @@ async function removeCategory(req, res) {
   if (active && active.length > 0) {
     return res.status(409).json({ error: 'Move or remove the products in this category first' });
   }
+
+  // Products taken off sale that were never ordered are not needed any more: delete them
+  // for real, so they do not keep the category alive (bug fix). Products with orders stay,
+  // because old orders and invoices point to them.
+  const cleanup = await deleteUnusedRemovedProducts(id);
+  if (cleanup.error) return serverError(res, cleanup.error);
 
   const { data, error } = await supabase.from('categories').delete().eq('id', id).select('id');
   if (error) {

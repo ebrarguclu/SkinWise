@@ -34,8 +34,10 @@ function searchFilter(word) {
 // Son satirdaki id, esit degerlerde siranin her seferinde ayni kalmasi icin.
 // Populerlik: once satis adedi (sold_count), sonra ortalama puan (rating).
 const SORTS = {
-  'price-asc': [['price', { ascending: true }], ['id', { ascending: true }]],
-  'price-desc': [['price', { ascending: false }], ['id', { ascending: true }]],
+  // final_price: the price customers pay, discount included (bug fix: sorting used the
+  // list price, so a discounted product appeared among more expensive ones)
+  'price-asc': [['final_price', { ascending: true }], ['id', { ascending: true }]],
+  'price-desc': [['final_price', { ascending: false }], ['id', { ascending: true }]],
   popular: [['sold_count', { ascending: false }], ['rating', { ascending: false }], ['id', { ascending: true }]],
 };
 

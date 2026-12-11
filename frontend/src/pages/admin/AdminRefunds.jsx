@@ -44,7 +44,9 @@ export default function AdminRefunds() {
       const updated = await decideRefund(r.id, action)
       setRows((list) => (tab ? list.filter((x) => x.id !== r.id) : list.map((x) => (x.id === r.id ? updated : x))))
       toast.success(action === 'approve'
-        ? `Refund of ${formatPrice(updated.refundAmount)} approved. ${updated.customer} is being emailed.`
+        ? `Refund of ${formatPrice(updated.refundAmount)} approved. ${updated.emailsOn === false
+          ? 'No email sent: email is not set up on the server.'
+          : `${updated.customer} is being emailed.`}`
         : 'Return rejected')
     } catch (err) {
       toast.error(err.status === 409 ? err.message : 'The request could not be updated')

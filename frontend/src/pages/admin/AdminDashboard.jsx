@@ -23,9 +23,10 @@ async function managerStats(role) {
   }
   const today = istanbulDay()
   const monthStart = `${today.slice(0, 8)}01`
+  const revenue = fetchRevenue(monthStart, today) // one request for both numbers
   return Promise.all([
-    safe(fetchRevenue(monthStart, today), (r) => formatPrice(r.totals.revenue)).then((v) => ({ label: 'Revenue this month', value: v, icon: '💰', to: '/admin/reports' })),
-    safe(fetchRevenue(monthStart, today), (r) => formatPrice(r.totals.profit)).then((v) => ({ label: 'Profit this month', value: v, icon: '📈', to: '/admin/reports' })),
+    safe(revenue, (r) => formatPrice(r.totals.revenue)).then((v) => ({ label: 'Revenue this month', value: v, icon: '💰', to: '/admin/reports' })),
+    safe(revenue, (r) => formatPrice(r.totals.profit)).then((v) => ({ label: 'Profit this month', value: v, icon: '📈', to: '/admin/reports' })),
     safe(fetchRefunds('requested'), (r) => r.length).then((v) => ({ label: 'Returns waiting', value: v, icon: '↩️', to: '/admin/refunds' })),
     Promise.resolve({ label: 'Invoices', value: '🧾', icon: '', to: '/admin/invoices' }),
   ])

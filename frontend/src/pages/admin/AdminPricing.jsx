@@ -74,12 +74,14 @@ export default function AdminPricing() {
     if (!(n >= 0 && n < 100)) return toast.error('The discount must be from 0 to 99.99 percent')
     setBusy(true)
     try {
-      const { products: changed, notified } = await setDiscount([...selected], n)
+      const { products: changed, notified, emailsOn } = await setDiscount([...selected], n)
       const byId = new Map(changed.map((p) => [p.id, p]))
       setProducts((list) => list.map((p) => (byId.has(p.id) ? { ...p, ...byId.get(p.id) } : p)))
       toast.success(n === 0
         ? `Discount ended for ${changed.length} ${changed.length === 1 ? 'product' : 'products'}`
-        : `${n}% discount set on ${changed.length} ${changed.length === 1 ? 'product' : 'products'}. ${notified} wishlist ${notified === 1 ? 'customer is' : 'customers are'} being emailed.`)
+        : `${n}% discount set on ${changed.length} ${changed.length === 1 ? 'product' : 'products'}. ${emailsOn === false
+          ? `${notified} wishlist ${notified === 1 ? 'customer' : 'customers'} not emailed: email is not set up on the server.`
+          : `${notified} wishlist ${notified === 1 ? 'customer is' : 'customers are'} being emailed.`}`)
       setSelected(new Set())
     } catch (err) {
       toast.error(err.status ? err.message : 'The discount could not be saved')
