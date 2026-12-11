@@ -106,6 +106,7 @@ const PROTECTED_ROUTES = [
   ['GET', '/admin/reviews/pending'],
   ['PATCH', '/admin/reviews/3'],
   ['GET', '/admin/deliveries'],
+  ['PATCH', '/admin/deliveries/orders/3/status'],
 ];
 
 const MANAGER_ROUTES = [
