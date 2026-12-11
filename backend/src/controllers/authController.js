@@ -1,4 +1,5 @@
 const { createAuthClient } = require('../config/supabaseFactory');
+const { TAX_ID_FORMAT, MAX_ADDRESS_LENGTH } = require('../lib/profileRules');
 
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 72; // Supabase (bcrypt) ignores anything longer
@@ -30,8 +31,58 @@ function tooManyRequests(res, error) {
   return res.status(429).json({ error: 'Too many attempts. Please try again later', reason: 'too_many_requests' });
 }
 
+// Optional at sign-up (Madde 14): tax ID and home address. They can also be added
+// later on the profile page. Returns { values } or { error }.
+function cleanOptionalProfile({ taxId, address }) {
+  const values = { tax_id: '', address: '' };
+  if (taxId !== undefined && taxId !== null && taxId !== '') {
+    if (typeof taxId !== 'string') return { error: 'Tax ID must be text' };
+    const digits = taxId.replace(/\s+/g, '');
+    if (!TAX_ID_FORMAT.test(digits)) return { error: 'Tax ID must be 10 or 11 digits' };
+    values.tax_id = digits;
+  }
+  if (address !== undefined && address !== null && address !== '') {
+    if (typeof address !== 'string') return { error: 'Address must be text' };
+    if (address.trim().length > MAX_ADDRESS_LENGTH) return { error: `Address must be at most ${MAX_ADDRESS_LENGTH} characters` };
+    values.address = address.trim();
+  }
+  return { values };
+}
+
+const alreadyRegistered = (error) => ['user_already_exists', 'email_exists'].includes(error.code)
+  || /already (been )?registered|already exists/i.test(error.message || '');
+
+// The secret key may create users; the publishable key may not (401/403).
+const notAllowedToCreate = (error) => error.status === 401 || error.status === 403 || error.code === 'not_admin';
+
+// Old way, only used when the backend runs with the publishable key: Supabase signs
+// the user up itself and, if email confirmation is on, sends a confirmation email.
+async function registerWithSignUp(res, { email, password, metadata }) {
+  const { data, error } = await createAuthClient().auth.signUp({ email, password, options: { data: metadata } });
+
+  if (error) {
+    if (alreadyRegistered(error)) return res.status(409).json({ error: 'This email is already registered' });
+    if (error.status === 429) return tooManyRequests(res, error);
+    if (error.status && error.status < 500) return res.status(400).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
+  }
+  // With email confirmation on, Supabase returns empty identities instead of an error
+  if (data.user && data.user.identities && data.user.identities.length === 0) {
+    return res.status(409).json({ error: 'This email is already registered' });
+  }
+  return res.status(201).json({ session: data.session ? sessionResponse(data.session) : null });
+}
+
+// POST /auth/register  body: { name, email, password, taxId?, address? }
+// Madde 14: a customer has a name, tax ID, email, home address and password.
+// Madde 17: the password is hashed by Supabase Auth (bcrypt); we never store it.
+//
+// The account is made with the secret key as an already confirmed user, so Supabase
+// sends no confirmation email. Email confirmation is not a requirement, and Supabase's
+// built-in mailer only allows a few emails an hour, which blocked sign-ups.
+// Then the user is logged in at once and gets a session.
 async function register(req, res) {
-  const { name, email, password } = req.body || {};
+  const { name, email, password, taxId, address } = req.body || {};
 
   if (![name, email].every(isText) || typeof password !== 'string') {
     return res.status(400).json({ error: 'All fields are required' });
@@ -48,36 +99,36 @@ async function register(req, res) {
   if (email.trim().length > MAX_EMAIL_LENGTH || !EMAIL_FORMAT.test(email.trim())) {
     return res.status(400).json({ error: 'Enter a valid email address' });
   }
+  const optional = cleanOptionalProfile({ taxId, address });
+  if (optional.error) return res.status(400).json({ error: optional.error });
 
-  const { data, error } = await createAuthClient().auth.signUp({
-    email: email.trim(),
+  const cleanEmail = email.trim();
+  // The profile row is made by the database trigger from these values. The role is
+  // never sent: everybody starts as a customer.
+  const metadata = { full_name: name.trim(), tax_id: optional.values.tax_id, address: optional.values.address };
+
+  const { error } = await createAuthClient().auth.admin.createUser({
+    email: cleanEmail,
     password,
-    // Profil satirini veritabanindaki trigger acar. Rol burada gonderilmez.
-    options: { data: { full_name: name.trim() } },
+    email_confirm: true,
+    user_metadata: metadata,
   });
 
   if (error) {
-    if (error.code === 'user_already_exists') {
-      return res.status(409).json({ error: 'This email is already registered' });
-    }
-    if (error.status === 429) {
-      return tooManyRequests(res, error);
-    }
-    if (error.status && error.status < 500) {
-      return res.status(400).json({ error: error.message });
-    }
+    if (alreadyRegistered(error)) return res.status(409).json({ error: 'This email is already registered' });
+    if (notAllowedToCreate(error)) return registerWithSignUp(res, { email: cleanEmail, password, metadata });
+    if (error.status === 429) return tooManyRequests(res, error);
+    if (error.status && error.status < 500) return res.status(400).json({ error: error.message });
     return res.status(500).json({ error: error.message });
   }
 
-  // E-posta dogrulamasi aciksa Supabase kayitli e-posta icin hata yerine bos identities doner.
-  if (data.user && data.user.identities && data.user.identities.length === 0) {
-    return res.status(409).json({ error: 'This email is already registered' });
+  // Log the new user in. If this fails the account still exists, so the user can log in herself.
+  const { data: login, error: loginError } = await createAuthClient().auth.signInWithPassword({ email: cleanEmail, password });
+  if (loginError || !login || !login.session) {
+    console.error('Account created but automatic login failed:', loginError ? loginError.message : 'no session');
+    return res.status(201).json({ session: null });
   }
-
-  // E-posta dogrulamasi aciksa session gelmez; kullanici once e-postasini onaylar.
-  return res.status(201).json({
-    session: data.session ? sessionResponse(data.session) : null,
-  });
+  return res.status(201).json({ session: sessionResponse(login.session) });
 }
 
 async function login(req, res) {

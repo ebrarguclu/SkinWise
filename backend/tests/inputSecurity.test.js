@@ -36,14 +36,15 @@ describe('card details', () => {
 });
 
 describe('sign-up input', () => {
-  beforeEach(() => createAuthClient.mockReturnValue({ auth: { signUp: jest.fn() } }));
-  // taxId and address are extra on purpose: they are ignored once sign-up only asks for 3 fields.
-  const body = { name: 'Ada', taxId: '1', address: 'Istanbul', email: 'ada@example.test', password: 'test-pass-1' };
+  beforeEach(() => createAuthClient.mockReturnValue({ auth: { signUp: jest.fn(), admin: { createUser: jest.fn() } } }));
+  // taxId and address are optional at sign-up (Madde 14)
+  const body = { name: 'Ada', taxId: '1234567890', address: 'Istanbul', email: 'ada@example.test', password: 'test-pass-1' };
 
   test.each([
     ['a bad email', { email: 'not-an-email' }, /valid email/],
     ['a very long name', { name: 'a'.repeat(101) }, /Name must be at most/],
     ['a very long password', { password: 'p'.repeat(73) }, /Password must be at most/],
+    ['a tax ID with letters', { taxId: '12345abcde' }, /Tax ID must be 10 or 11 digits/],
   ])('returns 400 for %s', async (_label, change, message) => {
     const res = mockRes();
     await register({ body: { ...body, ...change } }, res);
