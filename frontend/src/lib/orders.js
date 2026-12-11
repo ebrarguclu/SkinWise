@@ -53,3 +53,31 @@ export function statusInfo(status) {
 
 // How far the order has come: 0 = processing, 1 = in transit, 2 = delivered, -1 = not on the path (cancelled/unknown).
 export const statusStepIndex = (status) => STATUS_STEPS.indexOf(status)
+
+// ---------- Cancel and return (Madde 14, 16) ----------
+export const REFUND_WINDOW_DAYS = 30
+const DAY_MS = 24 * 60 * 60 * 1000
+
+// Only a processing order can be cancelled
+export const canCancelOrder = (order) => order?.status === 'processing'
+
+// What the customer can still do with one delivered line:
+// { canReturn, left, daysLeft, reason }  (reason is shown when canReturn is false)
+export function returnInfo(order, item, now = new Date()) {
+  const requested = (item.refunds ?? []).filter((r) => r.status !== 'rejected').reduce((s, r) => s + r.quantity, 0)
+  const left = Math.max((Number(item.quantity) || 0) - requested, 0)
+  const deadline = new Date(order.createdAt).getTime() + REFUND_WINDOW_DAYS * DAY_MS
+  const daysLeft = Math.ceil((deadline - new Date(now).getTime()) / DAY_MS)
+  if (order.status !== 'delivered') return { canReturn: false, left, daysLeft, reason: '' }
+  if (!item.orderItemId) return { canReturn: false, left, daysLeft, reason: '' }
+  if (daysLeft <= 0) return { canReturn: false, left, daysLeft: 0, reason: `The ${REFUND_WINDOW_DAYS}-day return period has ended` }
+  if (left === 0) return { canReturn: false, left, daysLeft, reason: '' }
+  return { canReturn: true, left, daysLeft, reason: '' }
+}
+
+const REFUND_LABELS = {
+  requested: { label: 'Return requested', color: '#8a6a12', background: '#fbf1d6' },
+  approved: { label: 'Refunded', color: 'var(--primary-dark)', background: 'var(--soft)' },
+  rejected: { label: 'Return rejected', color: 'var(--danger)', background: '#f8e3e0' },
+}
+export const refundLabel = (status) => REFUND_LABELS[status] ?? { label: String(status), color: 'var(--muted)', background: 'var(--line)' }
