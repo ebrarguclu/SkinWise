@@ -4,7 +4,10 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { useCart } from '../context/CartContext.jsx'
 import { payOrder } from '../api/payments.js'
 import { formatPrice } from '../data/products.js'
-import { TEST_CARDS, formatCardNumber, formatCvc, formatExpiry, paymentErrorMessage, validateCard } from '../lib/card.js'
+import {
+  BRAND_NAMES, cardBrand, formatCardNumber, formatCvc, formatExpiry, paymentErrorMessage, previewNumber, validateCard,
+} from '../lib/card.js'
+import { formatTaxId, validateTaxId } from '../lib/taxId.js'
 import PageHeader from '../components/PageHeader.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 
@@ -19,10 +22,14 @@ export default function Checkout() {
   const navigate = useNavigate()
 
   const [address, setAddress] = useState(user?.address || '')
+  const [taxId, setTaxId] = useState(user?.taxId || '') // filled from the profile, shown on the invoice
   const [card, setCard] = useState({ name: user?.fullName || '', number: '', expiry: '', cvc: '' })
   const [errors, setErrors] = useState({})
   const [declined, setDeclined] = useState('') // message from the bank or backend
   const [paying, setPaying] = useState(false)
+  const [showBack, setShowBack] = useState(false) // the preview turns over while the CVV is typed
+
+  const brand = cardBrand(card.number)
 
   if (!ready) return <p className="muted">Loading your cart…</p>
   if (items.length === 0) {
@@ -40,12 +47,14 @@ export default function Checkout() {
     setDeclined('')
     const found = validateCard(card)
     if (!address.trim()) found.address = 'Enter a delivery address'
+    const taxIdError = validateTaxId(taxId)
+    if (taxIdError) found.taxId = taxIdError
     setErrors(found)
     if (Object.keys(found).length) return
 
     setPaying(true)
     try {
-      const { order, payment } = await payOrder({ card, deliveryAddress: address.trim() })
+      const { order, payment } = await payOrder({ card, taxId, deliveryAddress: address.trim() })
       await refresh() // the backend emptied the cart; show it empty here too
       navigate(`/orders/${order.id}/confirmation`, { replace: true, state: { order, payment } })
     } catch (err) {
@@ -64,27 +73,59 @@ export default function Checkout() {
       <form className="cart-layout" onSubmit={submit} noValidate>
         <div className="stack">
           <section className="card pad stack-s">
-            <h3>Delivery address</h3>
+            <h3>Delivery and billing</h3>
             <label>
               Address
               <textarea rows={3} value={address} {...field('address')}
                 onChange={(e) => { setAddress(e.target.value); setErrors((er) => ({ ...er, address: undefined })) }} />
               {fieldError('address')}
             </label>
+            <label>
+              Tax ID
+              <input inputMode="numeric" aria-label="Tax ID" placeholder="10-digit tax number or 11-digit T.C. ID" value={taxId} {...field('taxId')}
+                onChange={(e) => { setTaxId(formatTaxId(e.target.value)); setErrors((er) => ({ ...er, taxId: undefined })) }} />
+              {fieldError('taxId') || <span className="field-hint">Shown on your invoice</span>}
+            </label>
           </section>
 
           <section className="card pad stack-s">
-            <h3>Card details</h3>
-            <label>
-              Name on card
-              <input autoComplete="cc-name" value={card.name} onChange={change('name')} {...field('name')} />
-              {fieldError('name')}
-            </label>
+            <div className="pay-head">
+              <h3>Payment details</h3>
+              <span className="secure-badge">🔒 Secure payment</span>
+            </div>
+
+            {/* Live preview of the card while typing (display only) */}
+            <div className={`card-preview${showBack ? ' is-back' : ''}`} aria-hidden="true">
+              <div className="card-face card-front">
+                <div className="row between">
+                  <span className="card-chip" />
+                  <span className="card-brand">{BRAND_NAMES[brand] || ''}</span>
+                </div>
+                <div className="card-number">{previewNumber(card.number)}</div>
+                <div className="row between card-meta">
+                  <div><small>Card holder</small><span>{card.name.trim() || 'YOUR NAME'}</span></div>
+                  <div><small>Expires</small><span>{card.expiry || 'MM/YY'}</span></div>
+                </div>
+              </div>
+              <div className="card-face card-back">
+                <div className="card-stripe" />
+                <div className="card-cvv"><small>CVV</small><span>{card.cvc ? '•'.repeat(card.cvc.length) : '•••'}</span></div>
+              </div>
+            </div>
+
             <label>
               Card number
-              <input inputMode="numeric" autoComplete="cc-number" placeholder="1234 5678 9012 3456"
-                value={card.number} onChange={change('number', formatCardNumber)} {...field('number')} />
+              <div className="input-with-badge">
+                <input inputMode="numeric" autoComplete="cc-number" placeholder="1234 5678 9012 3456"
+                  value={card.number} onChange={change('number', formatCardNumber)} {...field('number')} />
+                {brand && <span className="input-badge">{BRAND_NAMES[brand]}</span>}
+              </div>
               {fieldError('number')}
+            </label>
+            <label>
+              Name on card
+              <input autoComplete="cc-name" placeholder="As written on the card" value={card.name} onChange={change('name')} {...field('name')} />
+              {fieldError('name')}
             </label>
             <div className="card-row-2">
               <label>
@@ -95,24 +136,15 @@ export default function Checkout() {
               </label>
               <label>
                 CVV
-                <input inputMode="numeric" autoComplete="cc-csc" placeholder="123" type="password"
-                  value={card.cvc} onChange={change('cvc', formatCvc)} {...field('cvc')} />
-                {fieldError('cvc')}
+                <input inputMode="numeric" autoComplete="cc-csc" placeholder="•••" type="password" aria-label="CVV"
+                  value={card.cvc} onChange={change('cvc', formatCvc)} {...field('cvc')}
+                  onFocus={() => setShowBack(true)} onBlur={() => setShowBack(false)} />
+                {fieldError('cvc') || <span className="field-hint">3 digits on the back of your card</span>}
               </label>
             </div>
-            <details className="test-cards">
-              <summary>Test cards (mock bank, no real payment)</summary>
-              <ul>
-                {TEST_CARDS.map((t) => (
-                  <li key={t.number}>
-                    <button type="button" className="link" onClick={() => { setCard((c) => ({ ...c, number: t.number })); setErrors((er) => ({ ...er, number: undefined })) }}>
-                      {t.number}
-                    </button> → {t.result}
-                  </li>
-                ))}
-              </ul>
-              <p className="muted">Use any future expiry date and any 3-digit CVV.</p>
-            </details>
+            <p className="accepted-cards">
+              We accept <span>Visa</span><span>Mastercard</span><span>Troy</span>
+            </p>
           </section>
         </div>
 
@@ -131,7 +163,7 @@ export default function Checkout() {
           <div className="row between"><strong>Total</strong><strong>{formatPrice(total)}</strong></div>
           {declined && <p className="stock-note stock-note-over" role="alert">{declined}</p>}
           <button className="btn btn-primary btn-block" type="submit" disabled={paying}>
-            {paying ? 'Paying…' : `Pay ${formatPrice(total)}`}
+            {paying ? 'Processing payment…' : <><span aria-hidden="true">🔒 </span>Pay {formatPrice(total)}</>}
           </button>
           <p className="muted center-text">🔒 Your card number and CVV are never saved.</p>
           <Link to="/cart" className="link center-text">← Back to cart</Link>

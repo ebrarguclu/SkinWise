@@ -8,9 +8,14 @@ const SELLER = {
 };
 
 // INV-2026-000042: year of the order + order id, so every order has exactly one number.
+// The year is taken in Istanbul time (bug fix): in UTC, an order placed on 1 January
+// between 00:00 and 03:00 Istanbul time still counted as the previous year.
+const yearInIstanbul = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', year: 'numeric' });
+
 function formatInvoiceNumber(orderId, createdAt) {
-  const year = new Date(createdAt).getUTCFullYear();
-  return `INV-${Number.isFinite(year) ? year : new Date().getUTCFullYear()}-${String(orderId).padStart(6, '0')}`;
+  const date = new Date(createdAt);
+  const year = yearInIstanbul.format(Number.isNaN(date.getTime()) ? new Date() : date);
+  return `INV-${year}-${String(orderId).padStart(6, '0')}`;
 }
 
 // Money is added up in cents so 0.1 + 0.2 style rounding errors cannot happen.

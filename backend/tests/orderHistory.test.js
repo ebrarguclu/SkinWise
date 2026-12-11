@@ -18,9 +18,10 @@ const row = (over = {}) => ({
   delivery_address: 'Tuzla, Istanbul',
   created_at: '2026-11-17T18:00:00Z',
   order_items: [
-    { product_id: 3, quantity: 2, unit_price: '22.99',
+    { id: 101, product_id: 3, quantity: 2, unit_price: '22.99',
+      refund_requests: [{ id: 5, status: 'requested', quantity: 1, refund_amount: '22.99', created_at: '2026-11-20T10:00:00Z' }],
       products: { name: 'Vitamin C 15% Serum', image_url: 'https://img/serum.jpg', emoji: '✨' } },
-    { product_id: 7, quantity: 1, unit_price: '16.99',
+    { id: 102, product_id: 7, quantity: 1, unit_price: '16.99',
       products: { name: 'Rich Barrier Cream', image_url: null, emoji: '💧' } },
   ],
   ...over,
@@ -63,8 +64,10 @@ describe('GET /orders', () => {
       deliveryAddress: 'Tuzla, Istanbul',
       createdAt: '2026-11-17T18:00:00Z',
       items: [
-        { productId: 3, name: 'Vitamin C 15% Serum', imageUrl: 'https://img/serum.jpg', emoji: '✨', quantity: 2, unitPrice: 22.99 },
-        { productId: 7, name: 'Rich Barrier Cream', imageUrl: null, emoji: '💧', quantity: 1, unitPrice: 16.99 },
+        { productId: 3, name: 'Vitamin C 15% Serum', imageUrl: 'https://img/serum.jpg', emoji: '✨', quantity: 2, unitPrice: 22.99,
+          orderItemId: 101,
+          refunds: [{ id: 5, status: 'requested', quantity: 1, refundAmount: 22.99, createdAt: '2026-11-20T10:00:00Z' }] },
+        { productId: 7, name: 'Rich Barrier Cream', imageUrl: null, emoji: '💧', quantity: 1, unitPrice: 16.99, orderItemId: 102, refunds: [] },
       ],
     }]);
   });
@@ -108,7 +111,7 @@ describe('GET /orders', () => {
     await getMyOrders(req(), res);
 
     expect(res.json.mock.calls[0][0][0].items).toEqual([
-      { productId: 9, name: 'Product no longer available', imageUrl: null, emoji: null, quantity: 1, unitPrice: 5 },
+      { productId: 9, name: 'Product no longer available', imageUrl: null, emoji: null, quantity: 1, unitPrice: 5, orderItemId: undefined, refunds: [] },
     ]);
   });
 

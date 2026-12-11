@@ -32,10 +32,12 @@ function searchFilter(word) {
 
 // ---------- Siralama (Sprint 2) ----------
 // Son satirdaki id, esit degerlerde siranin her seferinde ayni kalmasi icin.
+// Fiyat: musterinin odedigi fiyata gore (final_price = indirimli fiyat). Indirimli bir urun
+// normal fiyatina gore degil, kartta gorunen indirimli fiyatina gore siralanir.
 // Populerlik: once satis adedi (sold_count), sonra ortalama puan (rating).
 const SORTS = {
-  'price-asc': [['price', { ascending: true }], ['id', { ascending: true }]],
-  'price-desc': [['price', { ascending: false }], ['id', { ascending: true }]],
+  'price-asc': [['final_price', { ascending: true }], ['id', { ascending: true }]],
+  'price-desc': [['final_price', { ascending: false }], ['id', { ascending: true }]],
   popular: [['sold_count', { ascending: false }], ['rating', { ascending: false }], ['id', { ascending: true }]],
 };
 
@@ -64,12 +66,19 @@ async function getAllProducts(req, res) {
     return res.status(400).json({ error: 'Invalid sort' });
   }
 
+  // DP-66: sadece isaretlerden olusan arama ("%%%", "!!") hicbir urunu bulmaz.
+  // Eskiden kelime kalmadigi icin filtre uygulanmiyor ve TUM urunler donuyordu.
+  const words = searchWords(q);
+  if (typeof q === 'string' && q.trim() !== '' && words.length === 0) {
+    return res.status(200).json([]);
+  }
+
   // product_catalog view'i: aktif urunler + kategori slug'i + ortalama puan + satis adedi
   let query = supabase.from('product_catalog').select('*');
   if (category) {
     query = query.eq('category', category); // view'daki "category" kolonu = kategori slug'i
   }
-  for (const word of searchWords(q)) {
+  for (const word of words) {
     query = query.or(searchFilter(word)); // her kelime ayri bir kosul, hepsi saglanmali
   }
   if (sort) {

@@ -5,23 +5,30 @@ const supabase = require('../config/supabaseClient');
 const { validateCard, charge, cardFingerprint } = require('../lib/mockBank');
 const { prepareOrder, saveOrder } = require('./orderController');
 const { sendInvoiceEmailSafely } = require('../lib/invoiceEmail');
+const { maskCardNumbers } = require('../lib/redact');
+const { reserveStock, releaseStock } = require('../lib/stock');
+const { normalizeTaxId, validateTaxId } = require('../lib/taxId');
 
 // POST /payments
-// body: { card: { name, number, expiry: 'MM/YY', cvc }, deliveryAddress?: string }
+// body: { card: { name, number, expiry: 'MM/YY', cvc }, taxId: string, deliveryAddress?: string }
 //
-// 1) check the card details             -> 400 { error, fields }
+// 1) check the card details and tax ID  -> 400 { error, fields }
 // 2) check the cart, stock and address  -> 400 / 409 (same answers as POST /orders)
-// 3) ask the mock bank                  -> 402 { error, reason } when declined
-// 4) save the order (status processing) and empty the cart
-// 5) save the payment: amount, last 4 digits and a hash, never the full number or CVV
-// 6) email the PDF invoice (DP-57); a failed email is only logged
+// 3) lower the stock (DP-41, DP-42)     -> 409 when someone else just bought the last items
+// 4) ask the mock bank                  -> 402 { error, reason } when declined (stock is given back)
+// 5) save the order (status processing) and empty the cart
+// 6) save the payment: amount, last 4 digits and a hash, never the full number or CVV;
+//    save the tax ID to the profile so the invoice shows it
+// 7) email the PDF invoice (DP-57); a failed email is only logged
 // -> 201 { order, payment: { status, amount, cardLast4 } }
 async function pay(req, res) {
   const userId = req.user.id; // only from the token
-  const { card, deliveryAddress } = req.body || {};
+  const { card, deliveryAddress, taxId } = req.body || {};
 
-  // 1) Card format. The frontend checks this too, but the backend never trusts it.
+  // 1) Card format and tax ID. The frontend checks these too, but the backend never trusts it.
   const fields = validateCard(card);
+  const taxIdError = validateTaxId(taxId);
+  if (taxIdError) fields.taxId = taxIdError;
   if (Object.keys(fields).length > 0) {
     return res.status(400).json({ error: 'Please check your card details', fields });
   }
@@ -30,18 +37,29 @@ async function pay(req, res) {
   const prepared = await prepareOrder(userId, deliveryAddress);
   if (prepared.error) return res.status(prepared.error.status).json(prepared.error.body);
 
-  // 3) The bank's answer. Nothing is saved when the payment is declined,
-  //    so the customer can fix the card and try again with the same cart.
+  // 3) Lower the stock before the card is charged (Jira DP-41, DP-42).
+  //    The database checks and lowers the stock in one step, so if two customers
+  //    want the last item at the same time only one gets it; the other one gets
+  //    409 here and is never charged.
+  const reserved = await reserveStock(prepared.lines);
+  if (reserved.error) return res.status(reserved.error.status).json(reserved.error.body);
+
+  // 4) The bank's answer. When the payment is declined the stock is given back and
+  //    nothing is saved, so the customer can fix the card and try again with the same cart.
   const answer = charge({ number: card.number, amount: prepared.total });
   if (!answer.approved) {
+    await releaseStock(prepared.lines);
     return res.status(402).json({ error: 'Payment declined', reason: answer.reason });
   }
 
-  // 4) Approved: save the order and empty the cart
+  // 5) Approved: save the order and empty the cart
   const saved = await saveOrder(userId, prepared);
-  if (saved.error) return res.status(saved.error.status).json(saved.error.body);
+  if (saved.error) {
+    await releaseStock(prepared.lines); // no order, so the items go back on sale
+    return res.status(saved.error.status).json(saved.error.body);
+  }
 
-  // 5) Save the payment. The order is already paid, so a failure here is only logged.
+  // 6) Save the payment. The order is already paid, so a failure here is only logged.
   const { last4, hash } = cardFingerprint(card.number);
   const { error: paymentError } = await supabase.from('payments').insert({
     order_id: saved.order.id,
@@ -50,9 +68,17 @@ async function pay(req, res) {
     card_hash: hash,
     status: 'approved',
   });
-  if (paymentError) console.error('Order paid but the payment could not be saved:', paymentError.message);
+  if (paymentError) console.error('Order paid but the payment could not be saved:', maskCardNumbers(paymentError.message));
 
-  // 6) Email the PDF invoice (Jira DP-57). Never throws: a failed email is only logged
+  //    The tax ID typed at checkout is saved to the profile, because the invoice
+  //    (screen, PDF and email) reads it from there. A failure is only logged.
+  const { error: taxIdSaveError } = await supabase
+    .from('profiles')
+    .update({ tax_id: normalizeTaxId(taxId) })
+    .eq('id', userId);
+  if (taxIdSaveError) console.error('Order paid but the tax ID could not be saved:', taxIdSaveError.message);
+
+  // 7) Email the PDF invoice (Jira DP-57). Never throws: a failed email is only logged
   //    and does not cancel the paid order.
   await sendInvoiceEmailSafely(req.user, saved.order.id);
 

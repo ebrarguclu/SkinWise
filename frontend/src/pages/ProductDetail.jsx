@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { formatPrice } from '../data/products.js'
 import { fetchProduct } from '../api/products.js'
 import { useCart } from '../context/CartContext.jsx'
@@ -7,6 +7,11 @@ import { useToast } from '../context/ToastContext.jsx'
 import { addButtonState, addToCartMessage, quantityInCart } from '../lib/cart.js'
 import EmptyState from '../components/EmptyState.jsx'
 import ReviewForm from '../components/ReviewForm.jsx'
+import WishlistButton from '../components/WishlistButton.jsx'
+import ReviewList from '../components/ReviewList.jsx'
+import StarDisplay from '../components/StarDisplay.jsx'
+import { ratingSummary } from '../lib/review.js'
+import { backToShopPath } from '../lib/backToShop.js'
 
 // Missing values (null, undefined, empty text) are shown as "—", never "undefined".
 const show = (value) => (value === null || value === undefined || value === '' ? '—' : value)
@@ -24,6 +29,7 @@ function priceInfo(product) {
 // TEMPORARY: Mehlika's product page work (reviews, ratings) will be added here.
 export default function ProductDetail() {
   const { id } = useParams()
+  const location = useLocation() // DP-68: remembers the list the customer came from
   const [{ product, loading, error }, setState] = useState({ product: null, loading: true, error: null })
   const [failedImage, setFailedImage] = useState(null) // image_url that could not be loaded
   const { add, items } = useCart()
@@ -65,11 +71,13 @@ export default function ProductDetail() {
           : <span>{product.emoji}</span>}
       </div>
       <div>
-        <Link to="/products" className="link">← Back to shop</Link>
+        <Link to={backToShopPath(location.state)} className="link">← Back to shop</Link>
         <small className="muted block">{show(product.brand)} · {show(category)}</small>
         <h1>{product.name}</h1>
-        <p className="muted">
-          ★ {show(product.rating)}{product.skin ? ` · Suitable for ${product.skin.toLowerCase()} skin` : ''}
+        <p className="muted sw-rating-line">
+          {Number(product.review_count) > 0 && <StarDisplay value={product.rating} />}
+          <span>{ratingSummary(product.rating, product.review_count)}</span>
+          {product.skin && <span>· Suitable for {product.skin.toLowerCase()} skin</span>}
         </p>
         <div className="row gap-s wrap">{(product.badges ?? []).map((b) => <span key={b} className="tag">{b}</span>)}</div>
         <p>{show(product.description)}</p>
@@ -103,10 +111,13 @@ export default function ProductDetail() {
           }}>
           {button.label}
         </button>
+        {' '}<WishlistButton productId={product.id} />
         {inCart > 0 && !button.full && <p className="muted">{inCart} already in your cart</p>}
         {button.full && <p className="muted"><Link to="/cart" className="link">Go to your cart</Link></p>}
         <div className="card pad mt">
           <h3>Reviews</h3>
+          <ReviewList productId={product.id} />
+          <hr />
           <ReviewForm productId={product.id} />
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { customerPrice } from './price.js'
 // Guest cart rules (Jira DP-14). Pure functions: they never change the list
 // they are given, they return a new one. This keeps them easy to unit test
 // and lets CartContext stay a thin wrapper around React state + localStorage.
@@ -29,10 +30,11 @@ export function saveCart(storage, items) {
 }
 
 // Only the fields the cart page needs are kept, with the latest price and stock.
+// price = the price the customer pays (final_price when discounted, DP-64).
 const toCartItem = (product, qty) => ({
   id: product.id,
   name: product.name,
-  price: Number(product.price),
+  price: customerPrice(product),
   emoji: product.emoji,
   imageUrl: product.image_url || product.imageUrl || null, // photo shown on the cart page
   stock: product.stock,
@@ -163,7 +165,7 @@ export function refreshGuestItems(items = [], products = []) {
   let changed = false
   const next = items.map((i) => {
     const p = byId.get(i.id)
-    const price = p ? Number(p.price) : i.price // same price as when it was added (toCartItem)
+    const price = p ? customerPrice(p) : i.price // discounted price, same as toCartItem (DP-64)
     const stock = p ? p.stock : 0
     if (price === i.price && stock === i.stock) return i
     changed = true

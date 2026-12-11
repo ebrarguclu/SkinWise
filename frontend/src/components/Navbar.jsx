@@ -76,7 +76,7 @@ export default function Navbar() {
           <NavLink to="/orders" onClick={close}>My Orders</NavLink>
 
           <form className="nav-search" onSubmit={submit} role="search">
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" aria-label="Search products" />
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={100} placeholder="Search…" aria-label="Search products" />
           </form>
 
           <NavLink to="/cart" className="cart-link" onClick={close}>

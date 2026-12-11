@@ -1,12 +1,301 @@
+import { useEffect, useState } from 'react'
 import PageHeader from '../../components/PageHeader.jsx'
+import Loader from '../../components/Loader.jsx'
+import ErrorMessage from '../../components/ErrorMessage.jsx'
 import EmptyState from '../../components/EmptyState.jsx'
+import Button from '../../components/Button.jsx'
+import { useToast } from '../../context/ToastContext.jsx'
+import { formatPrice } from '../../data/products.js'
+import {
+  changeStock, createCategory, createProduct, fetchAdminCategories, fetchAdminProducts,
+  removeCategory, removeProduct, updateProduct,
+} from '../../api/adminCatalog.js'
+import './AdminOrders.css'
+import './Admin.css'
 
-// Product Manager: add/remove products, stock management.
+// Product manager (Madde 9, 12): add, edit and remove products and categories, and
+// manage the stock. Prices are set here only when a product is added; after that the
+// sales manager changes them (Revenue & Pricing).
+const EMPTY = {
+  name: '', brand: '', model: '', serialNumber: '', description: '', categoryId: '',
+  price: '', cost: '', stock: '0', warrantyStatus: 'No warranty, 30-day satisfaction guarantee',
+  distributor: '', skinType: '', badges: '', emoji: '🧴', imageUrl: '',
+}
+
+const fromProduct = (p) => ({
+  ...EMPTY,
+  name: p.name, brand: p.brand, model: p.model, serialNumber: p.serialNumber, description: p.description,
+  categoryId: String(p.categoryId), cost: p.cost === null ? '' : String(p.cost), warrantyStatus: p.warrantyStatus,
+  distributor: p.distributor, skinType: p.skinType || '', badges: (p.badges || []).join(', '), emoji: p.emoji || '🧴',
+  imageUrl: p.imageUrl || '',
+})
+
+// Form -> API body. editing = true leaves out price and stock (they have their own tools).
+function toBody(form, editing) {
+  const body = {
+    name: form.name, brand: form.brand, model: form.model, serialNumber: form.serialNumber,
+    description: form.description, categoryId: Number(form.categoryId), warrantyStatus: form.warrantyStatus,
+    distributor: form.distributor, skinType: form.skinType.trim() || null, emoji: form.emoji || '🧴',
+    imageUrl: form.imageUrl.trim() || null,
+    badges: form.badges.split(',').map((b) => b.trim()).filter(Boolean),
+    cost: form.cost === '' ? null : Number(form.cost),
+  }
+  if (!editing) {
+    body.price = Number(form.price)
+    body.stock = Number(form.stock)
+  }
+  return body
+}
+
+function ProductForm({ categories, initial, editing, onSave, onCancel }) {
+  const [form, setForm] = useState(initial)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const on = (key) => (e) => setForm({ ...form, [key]: e.target.value })
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await onSave(toBody(form, editing))
+    } catch (err) {
+      setError(err.status ? err.message : 'Could not reach the server. Please try again.')
+      setBusy(false)
+    }
+  }
+
+  const field = (key, label, props = {}) => (
+    <label>{label}<input value={form[key]} onChange={on(key)} {...props} /></label>
+  )
+
+  return (
+    <form className="card pad adm-form" onSubmit={submit}>
+      <h3 style={{ margin: 0 }}>{editing ? `Edit “${initial.name}”` : 'Add a product'}</h3>
+      <div className="adm-grid">
+        {field('name', 'Name', { required: true, maxLength: 200 })}
+        {field('brand', 'Brand', { required: true, maxLength: 200 })}
+        <label>Category
+          <select value={form.categoryId} onChange={on('categoryId')} required>
+            <option value="">Choose…</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
+          </select>
+        </label>
+        {field('model', 'Model', { required: true, maxLength: 200 })}
+        {field('serialNumber', 'Serial number', { required: true, maxLength: 200 })}
+        {field('distributor', 'Distributor', { required: true, maxLength: 200 })}
+        {!editing && field('price', 'Price ($)', { type: 'number', min: '0.01', step: '0.01', required: true })}
+        {field('cost', 'Cost ($, empty = 50% of price)', { type: 'number', min: '0', step: '0.01' })}
+        {!editing && field('stock', 'Stock', { type: 'number', min: '0', step: '1', required: true })}
+        {field('warrantyStatus', 'Warranty status', { required: true, maxLength: 200 })}
+        {field('skinType', 'Skin type (e.g. Dry)', { maxLength: 50 })}
+        {field('badges', 'Labels, comma separated', { placeholder: 'Vegan, Fragrance-free' })}
+        {field('emoji', 'Emoji', { maxLength: 8 })}
+        {field('imageUrl', 'Image URL (https://…)', { type: 'url' })}
+      </div>
+      <label>Description<textarea rows={3} value={form.description} onChange={on('description')} required maxLength={2000} /></label>
+      {error && <p className="stock out" role="alert" style={{ margin: 0 }}>{error}</p>}
+      <div className="row gap-s">
+        <Button type="submit" loading={busy}>{editing ? 'Save changes' : 'Add product'}</Button>
+        <Button variant="outline" onClick={onCancel} disabled={busy}>Cancel</Button>
+      </div>
+    </form>
+  )
+}
+
+function StockCell({ product, onChanged }) {
+  const toast = useToast()
+  const [amount, setAmount] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const apply = async (sign) => {
+    const n = Number(amount)
+    if (!Number.isInteger(n) || n <= 0) return toast.error('Enter how many pieces, e.g. 10')
+    setBusy(true)
+    try {
+      const { stock } = await changeStock(product.id, sign * n)
+      onChanged(stock)
+      setAmount('')
+      toast.success(`${product.name}: stock is now ${stock}`)
+    } catch (err) {
+      toast.error(err.status ? err.message : 'The stock could not be changed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="adm-stock">
+      <strong className={product.stock === 0 ? 'stock out' : product.stock < 5 ? 'adm-low' : ''}>{product.stock}</strong>
+      <input type="number" min="1" step="1" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={`Stock change for ${product.name}`} placeholder="qty" />
+      <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => apply(1)} aria-label={`Add stock to ${product.name}`}>+</button>
+      <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => apply(-1)} aria-label={`Remove stock from ${product.name}`}>−</button>
+    </div>
+  )
+}
+
+function Categories({ categories, setCategories }) {
+  const toast = useToast()
+  const [name, setName] = useState('')
+  const [icon, setIcon] = useState('🧴')
+  const [busy, setBusy] = useState(false)
+
+  const add = async (e) => {
+    e.preventDefault()
+    if (!name.trim()) return
+    setBusy(true)
+    try {
+      const created = await createCategory({ name: name.trim(), icon })
+      setCategories((list) => [...list, created])
+      setName('')
+      toast.success(`Category “${created.name}” added`)
+    } catch (err) {
+      toast.error(err.status ? err.message : 'The category could not be added')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async (c) => {
+    if (!window.confirm(`Delete the category “${c.name}”?`)) return
+    try {
+      await removeCategory(c.id)
+      setCategories((list) => list.filter((x) => x.id !== c.id))
+      toast.info(`Category “${c.name}” deleted`)
+    } catch (err) {
+      toast.error(err.status ? err.message : 'The category could not be deleted')
+    }
+  }
+
+  return (
+    <section className="card pad mt">
+      <h2 style={{ marginTop: 0 }}>Categories</h2>
+      <div className="row gap-s wrap">
+        {categories.map((c) => (
+          <span key={c.id} className="adm-chip">
+            {c.icon} {c.name} <small className="muted">({c.productCount})</small>
+            <button type="button" onClick={() => remove(c)} aria-label={`Delete category ${c.name}`} title={c.productCount > 0 ? 'Move or remove its products first' : 'Delete'}>✕</button>
+          </span>
+        ))}
+      </div>
+      <form className="row gap-s wrap mt" onSubmit={add}>
+        <input value={icon} onChange={(e) => setIcon(e.target.value)} aria-label="Category emoji" style={{ width: 64 }} maxLength={8} />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New category, e.g. Eye Care" aria-label="New category name" maxLength={50} />
+        <Button type="submit" size="sm" loading={busy} disabled={!name.trim()}>Add category</Button>
+      </form>
+    </section>
+  )
+}
+
 export default function AdminProducts() {
+  const toast = useToast()
+  const [products, setProducts] = useState([])
+  const [categories, setCategories] = useState([])
+  const [state, setState] = useState('loading')
+  const [mode, setMode] = useState(null) // null | 'new' | product being edited
+  const [query, setQuery] = useState('')
+
+  const load = async () => {
+    setState('loading')
+    try {
+      const [p, c] = await Promise.all([fetchAdminProducts(), fetchAdminCategories()])
+      setProducts(p)
+      setCategories(c)
+      setState('ready')
+    } catch {
+      setState('error')
+    }
+  }
+  useEffect(() => { load() }, [])
+
+  const save = async (body) => {
+    if (mode === 'new') {
+      const created = await createProduct(body)
+      setProducts((list) => [...list, created])
+      setCategories((list) => list.map((c) => (c.id === created.categoryId ? { ...c, productCount: c.productCount + 1 } : c)))
+      toast.success(`“${created.name}” added to the store`)
+    } else {
+      const updated = await updateProduct(mode.id, body)
+      setProducts((list) => list.map((p) => (p.id === updated.id ? updated : p)))
+      toast.success('Product saved')
+    }
+    setMode(null)
+  }
+
+  const remove = async (p) => {
+    if (!window.confirm(`Remove “${p.name}” from the store? Old orders and invoices keep it.`)) return
+    try {
+      await removeProduct(p.id)
+      setProducts((list) => list.filter((x) => x.id !== p.id))
+      setCategories((list) => list.map((c) => (c.id === p.categoryId ? { ...c, productCount: Math.max(c.productCount - 1, 0) } : c)))
+      toast.info(`“${p.name}” removed`)
+    } catch (err) {
+      toast.error(err.status ? err.message : 'The product could not be removed')
+    }
+  }
+
+  const shown = products.filter((p) => !query.trim() || `${p.name} ${p.brand} ${p.serialNumber}`.toLowerCase().includes(query.trim().toLowerCase()))
+
   return (
     <>
-      <PageHeader title="Products & Stock" />
-      <EmptyState icon="📦" title="Product list coming soon" text="The admin layout is ready; the content will be added in the responsible teammate's tasks." />
+      <PageHeader title="Products & Stock" subtitle="Add and remove products and categories, and keep the stock up to date.">
+        {state === 'ready' && !mode && <Button onClick={() => setMode('new')}>+ Add product</Button>}
+      </PageHeader>
+
+      {state === 'loading' && <Loader label="Loading products…" />}
+      {state === 'error' && <ErrorMessage title="Products could not be loaded" message="Please try again." onRetry={load} />}
+
+      {state === 'ready' && (
+        <>
+          {mode && (
+            <ProductForm
+              key={mode === 'new' ? 'new' : mode.id}
+              categories={categories}
+              initial={mode === 'new' ? EMPTY : fromProduct(mode)}
+              editing={mode !== 'new'}
+              onSave={save}
+              onCancel={() => setMode(null)}
+            />
+          )}
+
+          <div className="row between center wrap gap-s mt">
+            <h2 style={{ margin: 0 }}>Products <small className="muted">({products.length})</small></h2>
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, brand or serial…" aria-label="Search products" style={{ minWidth: 240 }} />
+          </div>
+
+          {shown.length === 0 ? <EmptyState icon="📦" title="No products" text={query ? 'Try another search.' : 'Add the first product.'} /> : (
+            <div className="adl-wrap mt">
+              <table className="adl-table">
+                <thead>
+                  <tr>
+                    <th>ID</th><th>Product</th><th>Category</th><th>Model / Serial</th>
+                    <th className="adl-num">Price</th><th className="adl-num">Cost</th><th>Stock</th><th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((p) => (
+                    <tr key={p.id}>
+                      <td>#{p.id}</td>
+                      <td><span aria-hidden="true">{p.emoji}</span> <strong>{p.name}</strong><small className="muted block">{p.brand} · {p.distributor}</small></td>
+                      <td>{p.category}</td>
+                      <td><small>{p.model}<br />{p.serialNumber}</small></td>
+                      <td className="adl-num">{formatPrice(p.price)}{p.discountRate > 0 && <small className="muted block">−{p.discountRate}%</small>}</td>
+                      <td className="adl-num">{p.cost === null ? <small className="muted">50%</small> : formatPrice(p.cost)}</td>
+                      <td><StockCell product={p} onChanged={(stock) => setProducts((list) => list.map((x) => (x.id === p.id ? { ...x, stock } : x)))} /></td>
+                      <td className="adl-nowrap">
+                        <Button size="sm" variant="ghost" onClick={() => setMode(p)}>Edit</Button>
+                        <Button size="sm" variant="ghost" onClick={() => remove(p)}>Remove</Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <Categories categories={categories} setCategories={setCategories} />
+        </>
+      )}
     </>
   )
 }

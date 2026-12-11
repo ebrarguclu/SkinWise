@@ -98,6 +98,10 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .product-body { display: flex; flex-direction: column; gap: .5rem; padding: 1rem; flex: 1; justify-content: space-between; }
 .product-name { font-weight: 700; } .product-name:hover { color: var(--primary); }
 .product-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* DP-65: if a photo cannot load, its alt text must not be shown in the 4rem emoji size */
+.product-img img { font-size: .8rem; color: var(--muted, #888); }
+/* DP-64: discounted price on product cards: new price, old price struck through */
+.card-price .old-price { margin-left: .4rem; font-size: .85em; }
 
 /* Category menu on the product list page */
 .cat-menu { display: flex; flex-wrap: wrap; gap: .5rem; margin: -.5rem 0 1.2rem; }
@@ -137,7 +141,7 @@ p.stock-note { display: block; align-self: stretch; border-radius: 10px; padding
 .auth { max-width: 440px; margin: 1rem auto; display: flex; flex-direction: column; gap: 1rem; }
 
 /* Notifications (toast) */
-.toast-stack { position: fixed; right: 1rem; bottom: 1rem; display: flex; flex-direction: column; gap: .5rem; z-index: 100; max-width: min(360px, calc(100vw - 2rem)); pointer-events: none; }
+.toast-stack { position: fixed; right: 1rem; bottom: 5.5rem; /* above the chat button */ display: flex; flex-direction: column; gap: .5rem; z-index: 100; max-width: min(360px, calc(100vw - 2rem)); pointer-events: none; }
 .toast { padding: .75rem 1.1rem; border-radius: 12px; color: #fff; box-shadow: var(--shadow); animation: pop .25s ease; font-weight: 500; }
 .toast-success { background: var(--primary); } .toast-error { background: var(--danger); } .toast-info { background: #4a5a66; }
 @keyframes pop { from { opacity: 0; transform: translateY(10px); } }
@@ -182,7 +186,10 @@ p.stock-note { display: block; align-self: stretch; border-radius: 10px; padding
   .admin { grid-template-columns: 1fr; }
   .admin-side { position: fixed; inset: 0 30% 0 0; z-index: 60; transform: translateX(-100%); transition: .2s; }
   .admin-side.open { transform: none; }
+  .admin-backdrop { position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, .35); }
 }
+.admin-backdrop { display: none; }
+@media (max-width: 760px) { .admin-backdrop { display: block; } }
 @media (max-width: 420px) {
   .grid { grid-template-columns: 1fr; } .cat-grid { grid-template-columns: repeat(2, 1fr); }
   /* One card per row: a wider, lower photo keeps the list short enough to scroll. */
@@ -200,15 +207,21 @@ p.stock-note { display: block; align-self: stretch; border-radius: 10px; padding
 .sw-counter-over { color: var(--danger); font-weight: 600; }
 .sw-review-error { margin: 0; color: var(--danger); font-weight: 500; }
 
+/* Rating display and comment list (DP-60) */
+.sw-rating-line { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.sw-stars-static { display: inline-flex; gap: .05rem; font-size: 1.1rem; line-height: 1; }
+.sw-star-s { color: var(--line); }
+.sw-star-s-on { color: #e0a526; }
+.sw-review-list { list-style: none; margin: 0 0 .5rem; padding: 0; display: flex; flex-direction: column; gap: .9rem; }
+.sw-review-item { padding-bottom: .9rem; border-bottom: 1px solid var(--line); }
+.sw-review-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.sw-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.sw-review-text { margin: .3rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 /* ---------- Checkout and order confirmation (epic DP-14) ---------- */
 .stack-s { display: flex; flex-direction: column; gap: .8rem; }
 .field-error { color: var(--danger); font-size: .82rem; font-weight: 500; }
 input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--danger); }
 .card-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
-.test-cards { background: var(--soft); border-radius: 10px; padding: .6rem .8rem; font-size: .88rem; }
-.test-cards summary { cursor: pointer; font-weight: 600; color: var(--primary-dark); }
-.test-cards ul { margin: .5rem 0 .3rem 1rem; padding: 0; } .test-cards li { margin: .15rem 0; }
-.test-cards button.link { background: none; border: 0; padding: 0; font: inherit; font-family: monospace; cursor: pointer; }
 .checkout-lines { list-style: none; margin: 0 0 .4rem; padding: 0; display: flex; flex-direction: column; gap: .45rem; font-size: .92rem; }
 .confirmation { max-width: 560px; margin: 1rem auto; text-align: center; display: flex; flex-direction: column; gap: .8rem; }
 .confirmation h1 { margin: 0; }
@@ -220,3 +233,30 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .confirmation-facts dt { font-size: .78rem; color: var(--muted, #6b746e); } .confirmation-facts dd { margin: .1rem 0 0; font-weight: 700; }
 .pill-status { background: #fff4dc; color: #8a5a00; border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; }
 @media (max-width: 560px) { .card-row-2 { grid-template-columns: 1fr; } }
+
+/* Payment form (DP-49): card preview, brand badge, hints */
+.pay-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.pay-head h3 { margin: 0; }
+.secure-badge { font-size: .8rem; font-weight: 600; color: var(--primary-dark); background: var(--soft); border-radius: 999px; padding: .2rem .65rem; }
+.card-preview { position: relative; width: min(360px, 100%); aspect-ratio: 1.586; margin: .2rem auto .4rem; perspective: 1000px; }
+.card-face { position: absolute; inset: 0; border-radius: 16px; padding: 1.1rem 1.3rem; color: #fff; backface-visibility: hidden;
+  background: linear-gradient(135deg, #3b5e4c 0%, #4f7a64 55%, #86a893 100%); box-shadow: 0 10px 26px rgba(37, 48, 43, .22);
+  display: flex; flex-direction: column; justify-content: space-between; transition: transform .5s ease; }
+.card-back { transform: rotateY(180deg); padding: 1.4rem 0; justify-content: flex-start; gap: 1.1rem; }
+.card-preview.is-back .card-front { transform: rotateY(-180deg); }
+.card-preview.is-back .card-back { transform: rotateY(0deg); }
+.card-chip { width: 42px; height: 30px; border-radius: 6px; background: linear-gradient(135deg, #f2d38a, #c9a24c); }
+.card-brand { font-weight: 700; letter-spacing: .04em; font-size: 1.05rem; min-height: 1.4em; }
+.card-number { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: clamp(1rem, 4.6vw, 1.35rem); letter-spacing: .08em; }
+.card-meta small, .card-cvv small { display: block; font-size: .62rem; text-transform: uppercase; letter-spacing: .1em; opacity: .75; }
+.card-meta span { font-weight: 600; text-transform: uppercase; font-size: .9rem; letter-spacing: .05em; }
+.card-meta > div:first-child { max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-stripe { height: 42px; background: #1f2a25; }
+.card-cvv { align-self: flex-end; margin-right: 1.3rem; background: #fff; color: var(--text); border-radius: 6px; padding: .3rem .8rem; text-align: right; }
+.card-cvv small { color: var(--muted); }
+.input-with-badge { position: relative; display: flex; flex-direction: column; }
+.input-with-badge input { padding-right: 6.5rem; }
+.input-badge { position: absolute; right: .6rem; top: 50%; transform: translateY(-50%); font-size: .75rem; font-weight: 700; color: var(--primary-dark); background: var(--soft); border-radius: 6px; padding: .15rem .5rem; }
+.field-hint { color: var(--muted); font-size: .8rem; font-weight: 400; }
+.accepted-cards { margin: 0; font-size: .82rem; color: var(--muted); display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.accepted-cards span { border: 1px solid var(--line); border-radius: 6px; padding: .05rem .45rem; font-weight: 600; color: var(--text); background: #fff; }

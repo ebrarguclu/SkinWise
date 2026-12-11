@@ -1,0 +1,13 @@
+{
+  "name": "skinwise",
+  "private": true,
+  "description": "Starts and tests the SkinWise backend and frontend together",
+  "scripts": {
+    "setup": "npm install && npm --prefix backend install && npm --prefix frontend install && node scripts/copy-env.js",
+    "dev": "concurrently --names api,web --prefix-colors blue,magenta --kill-others-on-fail \"npm --prefix backend run dev\" \"npm --prefix frontend run dev\"",
+    "test": "npm --prefix backend test && npm --prefix frontend test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.5"
+  }
+}

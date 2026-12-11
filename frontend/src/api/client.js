@@ -13,17 +13,21 @@ export function clearSession() {
   try { localStorage.removeItem(SESSION_KEY) } catch { /* storage unavailable */ }
 }
 
-async function send(path, { method = 'GET', body, token } = {}) {
-  const headers = {}
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+// as: 'blob' returns a file (for example the invoice PDF) instead of JSON
+// file: a File/Blob sent as it is (chat attachments), with its own type as Content-Type
+async function send(path, { method = 'GET', body, file, token, headers: extraHeaders, as = 'json' } = {}) {
+  const headers = { ...extraHeaders } // e.g. the guest chat token (api/chat.js)
+  if (file !== undefined) headers['Content-Type'] = file.type || 'application/octet-stream'
+  else if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
 
   const res = await fetch(`${API_URL}${path}`, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: file !== undefined ? file : body === undefined ? undefined : JSON.stringify(body),
   })
   if (res.status === 204) return null
+  if (res.ok && as === 'blob') return res.blob()
 
   const data = await res.json().catch(() => null)
   if (!res.ok) {

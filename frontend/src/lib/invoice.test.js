@@ -70,6 +70,10 @@ describe('emailErrorMessage', () => {
     expect(emailErrorMessage(apiError(503))).toMatch(/download the PDF/i)
   })
 
+  test('asks the user to wait when the invoice was just sent (429)', () => {
+    expect(emailErrorMessage(apiError(429))).toMatch(/wait a minute/i)
+  })
+
   test('explains a missing email address (400)', () => {
     expect(emailErrorMessage(apiError(400))).toMatch(/no email address/i)
   })

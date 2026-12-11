@@ -18,6 +18,8 @@ const fromCents = (cents) => cents / 100;
 
 // Step 1: reads the cart, checks stock and the address, and works out the total.
 // Nothing is saved yet.
+const MAX_ADDRESS_LENGTH = 500; // DP-44
+
 async function prepareOrder(userId, deliveryAddress) {
   const fail = (status, body) => ({ error: { status, body } });
   const dbFail = (error) => {
@@ -27,6 +29,9 @@ async function prepareOrder(userId, deliveryAddress) {
 
   if (deliveryAddress !== undefined && deliveryAddress !== null && typeof deliveryAddress !== 'string') {
     return fail(400, { error: 'Delivery address must be text' });
+  }
+  if (typeof deliveryAddress === 'string' && deliveryAddress.trim().length > MAX_ADDRESS_LENGTH) {
+    return fail(400, { error: `Delivery address must be at most ${MAX_ADDRESS_LENGTH} characters` });
   }
 
   // 1) Read the cart
@@ -142,7 +147,8 @@ async function saveOrder(userId, { lines, address, totalCents }) {
 // - the order starts as 'processing'
 // - the cart is emptied afterwards
 // Checkout uses POST /payments instead, which also asks the mock bank.
-// Stock is NOT decreased here yet.
+// Stock is lowered only by checkout (POST /payments, DP-41), after the stock check
+// and before the card is charged.
 async function createOrder(req, res) {
   // user_id comes only from the token, never from the body
   const userId = req.user.id;
@@ -166,7 +172,8 @@ async function getMyOrders(req, res) {
   const { data, error } = await supabase
     .from('orders')
     .select('id, status, total_amount, delivery_address, created_at, '
-      + 'order_items(product_id, quantity, unit_price, products(name, image_url, emoji))')
+      + 'order_items(product_id, quantity, unit_price, id, products(name, image_url, emoji), '
+      + 'refund_requests(id, status, quantity, refund_amount, created_at))')
     .eq('user_id', userId)
     .order('created_at', { ascending: false });
   if (error) return serverError(res, error);
@@ -184,6 +191,15 @@ async function getMyOrders(req, res) {
       emoji: item.products ? item.products.emoji : null,
       quantity: item.quantity,
       unitPrice: Number(item.unit_price),
+      // Madde 16: the line id is needed to ask for a return, and earlier requests are shown
+      orderItemId: item.id,
+      refunds: (item.refund_requests || []).map((r) => ({
+        id: r.id,
+        status: r.status,
+        quantity: r.quantity,
+        refundAmount: Number(r.refund_amount),
+        createdAt: r.created_at,
+      })),
     })),
   }));
 

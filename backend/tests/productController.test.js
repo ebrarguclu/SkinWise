@@ -167,8 +167,8 @@ test('GET /products?q= also finds products that are out of stock', async () => {
   expect(res.json).toHaveBeenCalledWith(found);
 });
 
-test('GET /products with a blank or symbols-only search returns all products', async () => {
-  for (const q of ['', '   ', '%%%', '(),']) {
+test('GET /products with a blank search returns all products', async () => {
+  for (const q of ['', '   ']) {
     const query = mockChainQuery({ data: [{ id: 1 }], error: null });
 
     const res = mockRes();
@@ -176,6 +176,7 @@ test('GET /products with a blank or symbols-only search returns all products', a
 
     expect(query.or).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith([{ id: 1 }]);
   }
 });
 
@@ -195,20 +196,20 @@ test('GET /products?q= returns 400 for a too long or repeated search without que
   expect(supabase.from).not.toHaveBeenCalled();
 });
 
-test('GET /products?sort=price-asc sorts by price, cheapest first', async () => {
+test('GET /products?sort=price-asc sorts by the price the customer pays (final_price), cheapest first', async () => {
   const query = mockChainQuery({ data: [], error: null });
 
   await getAllProducts({ query: { sort: 'price-asc' } }, mockRes());
 
-  expect(query.order.mock.calls).toEqual([['price', { ascending: true }], ['id', { ascending: true }]]);
+  expect(query.order.mock.calls).toEqual([['final_price', { ascending: true }], ['id', { ascending: true }]]);
 });
 
-test('GET /products?sort=price-desc sorts by price, most expensive first', async () => {
+test('GET /products?sort=price-desc sorts by the price the customer pays (final_price), most expensive first', async () => {
   const query = mockChainQuery({ data: [], error: null });
 
   await getAllProducts({ query: { sort: 'price-desc' } }, mockRes());
 
-  expect(query.order.mock.calls).toEqual([['price', { ascending: false }], ['id', { ascending: true }]]);
+  expect(query.order.mock.calls).toEqual([['final_price', { ascending: false }], ['id', { ascending: true }]]);
 });
 
 test('GET /products?sort=popular sorts by units sold, then by rating', async () => {
@@ -244,7 +245,7 @@ test('GET /products sorts search results too (category + search + sort together)
 
   expect(query.eq).toHaveBeenCalledWith('category', 'serum');
   expect(query.or).toHaveBeenCalledWith(filterFor('vitamin'));
-  expect(query.order).toHaveBeenCalledWith('price', { ascending: false });
+  expect(query.order).toHaveBeenCalledWith('final_price', { ascending: false });
   expect(res.status).toHaveBeenCalledWith(200);
 });
 
@@ -353,4 +354,51 @@ test('GET /products/:id returns 500 when the database fails', async () => {
 
   expect(res.status).toHaveBeenCalledWith(500);
   expect(res.json).toHaveBeenCalledWith({ error: 'DB down' });
+});
+
+// ---------- DP-66: a search with only symbols finds nothing ----------
+describe('GET /products?q= with only symbols (DP-66)', () => {
+  test.each(['%%%', '!!', ' ,,, ', '()*_'])('q=%j returns an empty list and does not ask the database', async (q) => {
+    supabase.from.mockClear();
+    const res = mockRes();
+    await getAllProducts({ query: { q } }, res);
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith([]);
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
+
+  test('an empty search (q=) still lists every product', async () => {
+    const fakeProducts = [{ id: 1 }, { id: 2 }];
+    supabase.from.mockReturnValue({ select: jest.fn().mockResolvedValue({ data: fakeProducts, error: null }) });
+    const res = mockRes();
+    await getAllProducts({ query: { q: '   ' } }, res);
+    expect(res.json).toHaveBeenCalledWith(fakeProducts);
+  });
+
+  test('symbols next to a real word still search for the word', async () => {
+    const or = jest.fn();
+    const query = { or, then: (resolve) => resolve({ data: [{ id: 5 }], error: null }) };
+    or.mockReturnValue(query);
+    supabase.from.mockReturnValue({ select: jest.fn().mockReturnValue(query) });
+    const res = mockRes();
+    await getAllProducts({ query: { q: '%%% serum !!' } }, res);
+
+    expect(or).toHaveBeenCalledTimes(1);
+    expect(or.mock.calls[0][0]).toContain('%serum%');
+    expect(res.json).toHaveBeenCalledWith([{ id: 5 }]);
+  });
+});
+
+// A discounted product is sorted by its discounted price, the one shown on its card.
+// Before: a 12.99 serum at 50% off (6.50) was listed after an 11.99 one.
+test('GET /products?sort=price-asc never sorts by the normal price, so discounts count', async () => {
+  const query = mockChainQuery({ data: [], error: null });
+
+  await getAllProducts({ query: { sort: 'price-asc' } }, mockRes());
+  await getAllProducts({ query: { sort: 'price-desc' } }, mockRes());
+
+  const columns = query.order.mock.calls.map(([column]) => column);
+  expect(columns).not.toContain('price');
+  expect(columns.filter((c) => c === 'final_price')).toHaveLength(2);
 });

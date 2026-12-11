@@ -22,123 +22,185 @@ function mockAuth(methods) {
 
 const validBody = {
   name: ' Ada ',
-  taxId: '123',
   email: 'ada@example.test',
-  address: 'Istanbul',
   password: 'test-pass-1',
 };
 const session = { access_token: 'access', refresh_token: 'refresh' };
 
+// Sign-up makes a confirmed user with the secret key (no confirmation email), then logs in.
+const created = () => ({ data: { user: { id: 'new-id' } }, error: null });
+const loggedIn = () => ({ data: { session }, error: null });
+function mockSignUpFlow({ createUser = created(), signIn = loggedIn(), signUp } = {}) {
+  return mockAuth({
+    admin: { createUser: jest.fn().mockResolvedValue(createUser) },
+    signInWithPassword: jest.fn().mockResolvedValue(signIn),
+    signUp: signUp || jest.fn(),
+  });
+}
+
 describe('POST /auth/register', () => {
   test('returns 400 when a field is missing', async () => {
-    const auth = mockAuth({ signUp: jest.fn() });
+    const auth = mockSignUpFlow();
     const res = mockRes();
-    await register({ body: { ...validBody, address: '  ' } }, res);
+    await register({ body: { ...validBody, name: '  ' } }, res);
     expect(res.status).toHaveBeenCalledWith(400);
-    expect(auth.signUp).not.toHaveBeenCalled();
+    expect(auth.admin.createUser).not.toHaveBeenCalled();
   });
 
   test('returns 400 when there is no body', async () => {
-    mockAuth({ signUp: jest.fn() });
+    mockSignUpFlow();
     const res = mockRes();
     await register({}, res);
     expect(res.status).toHaveBeenCalledWith(400);
   });
 
-  test('returns 400 for a short password', async () => {
-    const auth = mockAuth({ signUp: jest.fn() });
+  test('makes a confirmed user, so no confirmation email is sent, and logs her in', async () => {
+    const auth = mockSignUpFlow();
     const res = mockRes();
-    await register({ body: { ...validBody, password: 'short' } }, res);
-    expect(res.status).toHaveBeenCalledWith(400);
+    await register({ body: validBody }, res);
+    expect(auth.admin.createUser).toHaveBeenCalledWith({
+      email: 'ada@example.test',
+      password: 'test-pass-1',
+      email_confirm: true,
+      user_metadata: { full_name: 'Ada', tax_id: '', address: '' },
+    });
     expect(auth.signUp).not.toHaveBeenCalled();
-  });
-
-  test('ignores a role sent by the client', async () => {
-    const auth = mockAuth({
-      signUp: jest.fn().mockResolvedValue({ data: { user: { identities: [{}] }, session }, error: null }),
-    });
-    const res = mockRes();
-    await register({ body: { ...validBody, role: 'sales_manager' } }, res);
-    expect(auth.signUp.mock.calls[0][0].options.data).toEqual({
-      full_name: 'Ada',
-      tax_id: '123',
-      address: 'Istanbul',
-    });
+    expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: 'ada@example.test', password: 'test-pass-1' });
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json).toHaveBeenCalledWith({ session: { accessToken: 'access', refreshToken: 'refresh' } });
   });
 
-  describe('when Supabase returns 429', () => {
-    beforeEach(() => jest.spyOn(console, 'error').mockImplementation(() => {}));
-    afterEach(() => jest.restoreAllMocks());
-
-    const rateLimited = (code) => mockAuth({
-      signUp: jest.fn().mockResolvedValue({
-        data: { user: null, session: null },
-        error: { status: 429, code, message: 'rate limit exceeded' },
-      }),
-    });
-
-    test('explains the project email limit instead of blaming the user', async () => {
-      rateLimited('over_email_send_rate_limit');
-      const res = mockRes();
-      await register({ body: validBody }, res);
-      expect(res.status).toHaveBeenCalledWith(429);
-      const body = res.json.mock.calls[0][0];
-      expect(body.reason).toBe('email_limit');
-      expect(body.error).toMatch(/confirmation email/);
-      expect(body.error).not.toMatch(/Too many attempts/);
-    });
-
-    test('says "too many attempts" for a request rate limit', async () => {
-      rateLimited('over_request_rate_limit');
-      const res = mockRes();
-      await register({ body: validBody }, res);
-      expect(res.status).toHaveBeenCalledWith(429);
-      expect(res.json).toHaveBeenCalledWith({
-        error: 'Too many attempts. Please try again later',
-        reason: 'too_many_requests',
-      });
-    });
-
-    test('logs the Supabase error code so the cause can be found', async () => {
-      rateLimited('over_email_send_rate_limit');
-      await register({ body: validBody }, mockRes());
-      expect(console.error).toHaveBeenCalledWith(
-        'Supabase rate limit:', 'over_email_send_rate_limit', '-', 'rate limit exceeded',
-      );
+  test('saves the optional tax ID and home address (Madde 14)', async () => {
+    const auth = mockSignUpFlow();
+    await register({ body: { ...validBody, taxId: '123 456 7890', address: ' Tuzla, Istanbul ' } }, mockRes());
+    expect(auth.admin.createUser.mock.calls[0][0].user_metadata).toEqual({
+      full_name: 'Ada', tax_id: '1234567890', address: 'Tuzla, Istanbul',
     });
   });
 
-  test('returns a null session when email confirmation is required', async () => {
-    mockAuth({
-      signUp: jest.fn().mockResolvedValue({ data: { user: { identities: [{}] }, session: null }, error: null }),
-    });
+  test.each([
+    ['a tax ID that is not 10 or 11 digits', { taxId: '12345' }, /Tax ID/],
+    ['an address over 500 characters', { address: 'x'.repeat(501) }, /Address must be at most/],
+  ])('returns 400 for %s', async (_label, change, message) => {
+    const auth = mockSignUpFlow();
+    const res = mockRes();
+    await register({ body: { ...validBody, ...change } }, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json.mock.calls[0][0].error).toMatch(message);
+    expect(auth.admin.createUser).not.toHaveBeenCalled();
+  });
+
+  test('returns 400 for a short password', async () => {
+    const auth = mockSignUpFlow();
+    const res = mockRes();
+    await register({ body: { ...validBody, password: 'short' } }, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(auth.admin.createUser).not.toHaveBeenCalled();
+  });
+
+  test('ignores a role sent by the client', async () => {
+    const auth = mockSignUpFlow();
+    const res = mockRes();
+    await register({ body: { ...validBody, role: 'sales_manager' } }, res);
+    expect(auth.admin.createUser.mock.calls[0][0].user_metadata).not.toHaveProperty('role');
+    expect(auth.admin.createUser.mock.calls[0][0]).not.toHaveProperty('role');
+    expect(res.status).toHaveBeenCalledWith(201);
+  });
+
+  test.each([
+    [{ code: 'email_exists', status: 422, message: 'A user with this email address has already been registered' }],
+    [{ code: 'user_already_exists', status: 422, message: 'exists' }],
+  ])('returns 409 for an existing email (%o)', async (error) => {
+    mockSignUpFlow({ createUser: { data: { user: null }, error } });
+    const res = mockRes();
+    await register({ body: validBody }, res);
+    expect(res.status).toHaveBeenCalledWith(409);
+  });
+
+  test('the account is kept when the automatic login fails; the user logs in herself', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockSignUpFlow({ signIn: { data: { session: null }, error: { status: 500, message: 'down' } } });
     const res = mockRes();
     await register({ body: validBody }, res);
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json).toHaveBeenCalledWith({ session: null });
+    jest.restoreAllMocks();
   });
 
-  test('returns 409 for an existing email', async () => {
-    mockAuth({
-      signUp: jest.fn().mockResolvedValue({
-        data: {},
-        error: { code: 'user_already_exists', status: 422, message: 'exists' },
-      }),
-    });
-    const res = mockRes();
-    await register({ body: validBody }, res);
-    expect(res.status).toHaveBeenCalledWith(409);
-  });
+  describe('with the publishable key (cannot create users): falls back to Supabase sign-up', () => {
+    const notAdmin = { data: { user: null }, error: { status: 403, code: 'not_admin', message: 'User not allowed' } };
 
-  test('returns 409 for an existing email when confirmation hides the error', async () => {
-    mockAuth({
-      signUp: jest.fn().mockResolvedValue({ data: { user: { identities: [] }, session: null }, error: null }),
+    test('signs up the old way', async () => {
+      const auth = mockSignUpFlow({
+        createUser: notAdmin,
+        signUp: jest.fn().mockResolvedValue({ data: { user: { identities: [{}] }, session }, error: null }),
+      });
+      const res = mockRes();
+      await register({ body: validBody }, res);
+      expect(auth.signUp.mock.calls[0][0].options.data).toEqual({ full_name: 'Ada', tax_id: '', address: '' });
+      expect(res.status).toHaveBeenCalledWith(201);
     });
-    const res = mockRes();
-    await register({ body: validBody }, res);
-    expect(res.status).toHaveBeenCalledWith(409);
+
+    test('returns a null session when email confirmation is required', async () => {
+      mockSignUpFlow({
+        createUser: notAdmin,
+        signUp: jest.fn().mockResolvedValue({ data: { user: { identities: [{}] }, session: null }, error: null }),
+      });
+      const res = mockRes();
+      await register({ body: validBody }, res);
+      expect(res.json).toHaveBeenCalledWith({ session: null });
+    });
+
+    test('returns 409 for an existing email when confirmation hides the error', async () => {
+      mockSignUpFlow({
+        createUser: notAdmin,
+        signUp: jest.fn().mockResolvedValue({ data: { user: { identities: [] }, session: null }, error: null }),
+      });
+      const res = mockRes();
+      await register({ body: validBody }, res);
+      expect(res.status).toHaveBeenCalledWith(409);
+    });
+
+    describe('when Supabase returns 429', () => {
+      beforeEach(() => jest.spyOn(console, 'error').mockImplementation(() => {}));
+      afterEach(() => jest.restoreAllMocks());
+
+      const rateLimited = (code) => mockSignUpFlow({
+        createUser: notAdmin,
+        signUp: jest.fn().mockResolvedValue({
+          data: { user: null, session: null },
+          error: { status: 429, code, message: 'rate limit exceeded' },
+        }),
+      });
+
+      test('explains the project email limit instead of blaming the user', async () => {
+        rateLimited('over_email_send_rate_limit');
+        const res = mockRes();
+        await register({ body: validBody }, res);
+        expect(res.status).toHaveBeenCalledWith(429);
+        const body = res.json.mock.calls[0][0];
+        expect(body.reason).toBe('email_limit');
+        expect(body.error).toMatch(/confirmation email/);
+      });
+
+      test('says "too many attempts" for a request rate limit', async () => {
+        rateLimited('over_request_rate_limit');
+        const res = mockRes();
+        await register({ body: validBody }, res);
+        expect(res.json).toHaveBeenCalledWith({
+          error: 'Too many attempts. Please try again later',
+          reason: 'too_many_requests',
+        });
+      });
+
+      test('logs the Supabase error code so the cause can be found', async () => {
+        rateLimited('over_email_send_rate_limit');
+        await register({ body: validBody }, mockRes());
+        expect(console.error).toHaveBeenCalledWith(
+          'Supabase rate limit:', 'over_email_send_rate_limit', '-', 'rate limit exceeded',
+        );
+      });
+    });
   });
 });
 
