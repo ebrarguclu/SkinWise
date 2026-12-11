@@ -21,6 +21,9 @@ import AdminComments from './pages/admin/AdminComments.jsx'
 import AdminOrders from './pages/admin/AdminOrders.jsx'
 import AdminReports from './pages/admin/AdminReports.jsx'
 import AdminChats from './pages/admin/AdminChats.jsx'
+import AdminPricing from './pages/admin/AdminPricing.jsx'
+import AdminRefunds from './pages/admin/AdminRefunds.jsx'
+import AdminInvoices from './pages/admin/AdminInvoices.jsx'
 
 const MANAGERS = ['product_manager', 'sales_manager']
 const STAFF = [...MANAGERS, 'support_agent'] // everyone who can open the admin panel
@@ -54,6 +57,9 @@ export default function App() {
         <Route path="comments" element={<RequireAuth roles={PRODUCT_MANAGER}><AdminComments /></RequireAuth>} />
         <Route path="orders" element={<RequireAuth roles={PRODUCT_MANAGER}><AdminOrders /></RequireAuth>} />
         <Route path="reports" element={<RequireAuth roles={SALES_MANAGER}><AdminReports /></RequireAuth>} />
+        <Route path="pricing" element={<RequireAuth roles={SALES_MANAGER}><AdminPricing /></RequireAuth>} />
+        <Route path="refunds" element={<RequireAuth roles={SALES_MANAGER}><AdminRefunds /></RequireAuth>} />
+        <Route path="invoices" element={<RequireAuth roles={MANAGERS}><AdminInvoices /></RequireAuth>} />
       </Route>
     </Routes>
   )

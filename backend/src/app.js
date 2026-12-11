@@ -11,6 +11,8 @@ const adminReviewRoutes = require('./routes/adminReviewRoutes');
 const adminDeliveryRoutes = require('./routes/adminDeliveryRoutes');
 const wishlistRoutes = require('./routes/wishlistRoutes');
 const adminProductRoutes = require('./routes/adminProductRoutes');
+const adminSalesRoutes = require('./routes/adminSalesRoutes');
+const adminInvoiceRoutes = require('./routes/adminInvoiceRoutes');
 const { errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
@@ -31,6 +33,8 @@ app.use('/admin/reviews', adminReviewRoutes); // comment moderation (product_man
 app.use('/admin/deliveries', adminDeliveryRoutes); // delivery list (product_manager)
 app.use('/wishlist', wishlistRoutes); // customer wishlist (Madde 14)
 app.use('/admin/catalog', adminProductRoutes); // products, categories, stock (product_manager, Madde 12)
+app.use('/admin/sales', adminSalesRoutes); // prices, discounts, refunds, revenue (sales_manager, Madde 11, 16)
+app.use('/admin/invoices', adminInvoiceRoutes); // invoices in a date range (both managers, Madde 11, 12)
 
 // Bozuk JSON, cok buyuk istek ve beklenmeyen hatalar icin JSON cevap (DP-44)
 app.use(errorHandler);
