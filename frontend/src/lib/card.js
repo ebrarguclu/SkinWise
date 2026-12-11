@@ -45,9 +45,26 @@ export function paymentErrorMessage(error) {
   return 'The payment could not be completed. Please try again.'
 }
 
-// Test cards shown on the checkout page (mock bank, no real money)
-export const TEST_CARDS = [
-  { number: '4242 4242 4242 4242', result: 'approved' },
-  { number: '4000 0000 0000 0002', result: 'declined' },
-  { number: '4000 0000 0000 9995', result: 'insufficient funds' },
-]
+// Card brand from the first digits, shown on the card preview and in the
+// number field. Only for display: the backend does not use it.
+//   4...                 -> Visa
+//   51-55..., 2221-2720  -> Mastercard
+//   9792...              -> Troy (Turkish card network)
+export function cardBrand(value) {
+  const d = digitsOnly(value)
+  if (/^4/.test(d)) return 'visa'
+  if (/^5[1-5]/.test(d)) return 'mastercard'
+  const first4 = Number(d.slice(0, 4))
+  if (d.length >= 4 && first4 >= 2221 && first4 <= 2720) return 'mastercard'
+  if (/^9792/.test(d)) return 'troy'
+  return null
+}
+
+export const BRAND_NAMES = { visa: 'Visa', mastercard: 'Mastercard', troy: 'Troy' }
+
+// What the card preview shows while typing: typed digits, the rest as dots.
+// "4242 42" -> "4242 42•• •••• ••••"
+export function previewNumber(value) {
+  const d = digitsOnly(value).slice(0, 16).padEnd(16, '•')
+  return d.replace(/(.{4})(?=.)/g, '$1 ')
+}
