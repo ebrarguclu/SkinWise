@@ -67,6 +67,8 @@ export function returnInfo(order, item, now = new Date()) {
   const requested = (item.refunds ?? []).filter((r) => r.status !== 'rejected').reduce((s, r) => s + r.quantity, 0)
   const left = Math.max((Number(item.quantity) || 0) - requested, 0)
   const deadline = new Date(order.createdAt).getTime() + REFUND_WINDOW_DAYS * DAY_MS
+  // An unreadable order date: no Return button, the server would refuse it anyway (bug fix)
+  if (Number.isNaN(deadline)) return { canReturn: false, left, daysLeft: 0, reason: '' }
   const daysLeft = Math.ceil((deadline - new Date(now).getTime()) / DAY_MS)
   if (order.status !== 'delivered') return { canReturn: false, left, daysLeft, reason: '' }
   if (!item.orderItemId) return { canReturn: false, left, daysLeft, reason: '' }
