@@ -104,12 +104,15 @@ async function requestRefund(req, res) {
   if (insertError) return serverError(res, insertError);
 
   // Two requests sent at the same moment could both pass the check above.
-  // Count again: if together they ask for more than was bought, this one is taken back.
+  // Count again, but only the requests saved BEFORE this one (smaller id): if they and
+  // this one ask for more than was bought, this one is taken back and the earlier one
+  // stays. Counting all of them made both requests take themselves back (bug fix).
   const { data: after, error: afterError } = await supabase
     .from('refund_requests')
     .select('id, status, quantity')
     .eq('order_item_id', itemId);
-  if (!afterError && after && requestedQuantity(after) > Number(item.quantity)) {
+  const earlier = (after || []).filter((r) => r.id < created.id);
+  if (!afterError && after && requestedQuantity(earlier) + Number(created.quantity) > Number(item.quantity)) {
     await supabase.from('refund_requests').delete().eq('id', created.id);
     return res.status(409).json({ error: 'A return was already requested for this product' });
   }
