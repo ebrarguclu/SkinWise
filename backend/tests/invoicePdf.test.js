@@ -31,6 +31,17 @@ describe('createInvoicePdf', () => {
     expect(pdf.toString('latin1').trimEnd().endsWith('%%EOF')).toBe(true);
   });
 
+  test('says that a cancelled order is cancelled (bug fix)', async () => {
+    const pdf = await createInvoicePdf(invoice({ order: { id: 42, createdAt: '2026-12-03T15:00:00Z', status: 'cancelled' } }), { compress: false });
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.toString('latin1')).toMatch(/INV-2026-000042 \\?\(cancelled/); // PDF strings escape the bracket
+  });
+
+  test('a normal order is not marked as cancelled', async () => {
+    const pdf = await createInvoicePdf(invoice(), { compress: false });
+    expect(pdf.toString('latin1')).not.toMatch(/cancelled/);
+  });
+
   test('has the invoice number in the PDF title', async () => {
     const pdf = await createInvoicePdf(invoice(), { compress: false });
     expect(pdf.toString('latin1')).toContain('INV-2026-000042');

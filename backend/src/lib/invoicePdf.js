@@ -11,6 +11,7 @@ const FONT = path.join(FONT_DIR, 'LiberationSans-Regular.ttf');
 const FONT_BOLD = path.join(FONT_DIR, 'LiberationSans-Bold.ttf');
 
 const GREEN = '#3f6f5a';
+const RED = '#b3261e';
 const GREY = '#6b6b6b';
 const LINE = '#dcd6cc';
 
@@ -30,6 +31,10 @@ function formatDate(iso) {
 // "INV-2026-000042.pdf"
 const invoiceFileName = (invoice) => `${invoice.invoiceNumber}.pdf`;
 
+// A cancelled order keeps its invoice, but the invoice must say clearly that it is
+// cancelled and refunded, so nobody prints it as a valid invoice (bug fix).
+const isCancelled = (invoice) => Boolean(invoice.order && invoice.order.status === 'cancelled');
+
 // Returns a Promise<Buffer> with the PDF file.
 // compress: false keeps the text readable inside the file (used by the unit tests).
 function createInvoicePdf(invoice, { compress = true } = {}) {
@@ -38,7 +43,10 @@ function createInvoicePdf(invoice, { compress = true } = {}) {
       size: 'A4',
       margin: 50,
       compress,
-      info: { Title: `Invoice ${invoice.invoiceNumber}`, Author: invoice.seller.name },
+      info: {
+        Title: `Invoice ${invoice.invoiceNumber}${isCancelled(invoice) ? ' (cancelled)' : ''}`,
+        Author: invoice.seller.name,
+      },
     });
     const chunks = [];
     doc.on('data', (chunk) => chunks.push(chunk));
@@ -55,6 +63,7 @@ function createInvoicePdf(invoice, { compress = true } = {}) {
     // Header: "Invoice" + number on the left, seller on the right
     doc.font('bold').fontSize(26).fillColor('#222').text('Invoice', left, 50);
     doc.font('regular').fontSize(11).fillColor(GREY).text(invoice.invoiceNumber, left, 84);
+    if (isCancelled(invoice)) doc.font('bold').fontSize(16).fillColor(RED).text('CANCELLED', left + 120, 58);
     doc.font('bold').fontSize(12).fillColor('#222').text(invoice.seller.name, left, 50, { width, align: 'right' });
     doc.font('regular').fontSize(9).fillColor(GREY)
       .text(invoice.seller.address, left, 68, { width, align: 'right' })
@@ -117,10 +126,14 @@ function createInvoicePdf(invoice, { compress = true } = {}) {
     doc.font('bold').fontSize(11).fillColor('#222').text('Total', cols[2].x, y + 4, { width: cols[2].w, align: 'right' });
     doc.font('bold').fontSize(14).fillColor(GREEN).text(money(invoice.total), cols[3].x, y + 2, { width: cols[3].w, align: 'right' });
 
+    if (isCancelled(invoice)) {
+      doc.font('bold').fontSize(10).fillColor(RED)
+        .text('This order was cancelled. The amount paid was refunded to the payment card.', left, y + 30, { width });
+    }
     doc.font('regular').fontSize(9).fillColor(GREY).text('Thank you for shopping with SkinWise.', left, y + 50);
 
     doc.end();
   });
 }
 
-module.exports = { createInvoicePdf, invoiceFileName };
+module.exports = { createInvoicePdf, invoiceFileName, isCancelled };
