@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
+import { isStaff } from '../lib/roles.js'
 import { useCart } from '../context/CartContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 
@@ -74,6 +75,7 @@ export default function Navbar() {
           <NavLink to="/products" onClick={close}>Shop</NavLink>
           <NavLink to="/wishlist" onClick={close}>Wishlist</NavLink>
           <NavLink to="/orders" onClick={close}>My Orders</NavLink>
+          {isStaff(user) && <NavLink to="/admin" onClick={close}>Admin</NavLink>}
 
           <form className="nav-search" onSubmit={submit} role="search">
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={100} placeholder="Search…" aria-label="Search products" />
