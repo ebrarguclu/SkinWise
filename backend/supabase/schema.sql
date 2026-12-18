@@ -175,7 +175,9 @@ create table public.payments (
   amount     numeric(10, 2) not null check (amount >= 0),
   card_last4 text not null check (card_last4 ~ '^[0-9]{4}$'),
   card_hash  text not null,                 -- kart bilgisinin hash'i
-  status     text not null check (status in ('approved', 'declined')),
+  status     text not null check (status in ('approved', 'declined', 'partially_refunded', 'refunded')),
+  -- money given back to the card by the mock bank (DP-82, migrations/2026-12-18_payment_refunds.sql)
+  refunded_amount numeric(10, 2) not null default 0 check (refunded_amount >= 0 and refunded_amount <= amount),
   created_at timestamptz not null default now()
 );
 

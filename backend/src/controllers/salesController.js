@@ -5,7 +5,8 @@ const supabase = require('../config/supabaseClient');
 const { cleanPrice, cleanDiscount, discountedPrice } = require('../lib/productRules');
 const { parseRange, revenueReport } = require('../lib/revenue');
 const { releaseStock } = require('../lib/stock');
-const { notifyDiscount, notifyRefund } = require('../lib/notify');
+const { notifyDiscount } = require('../lib/notify');
+const { refundToCard } = require('../lib/cardRefund');
 
 const MAX_ROWS = 5000;
 const REFUND_STATUSES = ['requested', 'approved', 'rejected'];
@@ -151,7 +152,8 @@ async function listRefunds(req, res) {
 
 // PATCH /admin/sales/refunds/:id  body: { action: 'approve' | 'reject' }
 // approve (after the product came back to the store): the product goes back to stock,
-// the amount paid is returned to the card (mock bank) and the customer gets an email.
+// the amount paid is returned to the card by the mock bank and the customer gets an
+// email (lib/cardRefund.js, DP-82). The response has cardRefund with the result.
 // The "status = requested" condition in the UPDATE means a request is decided only once,
 // even if two managers click at the same time.
 async function decideRefund(req, res) {
@@ -176,14 +178,16 @@ async function decideRefund(req, res) {
   const refund = toRefund(data[0]);
   if (action === 'approve') {
     if (refund.product) await releaseStock([{ productId: refund.product.id, quantity: refund.quantity }]);
-    inBackground(notifyRefund({
+    // The price paid for these items (discount included) goes back to the card (DP-82)
+    refund.cardRefund = await refundToCard({
+      orderId: refund.orderId,
       userId: data[0].user_id,
+      amount: refund.refundAmount,
+      kind: 'return',
       name: refund.customer,
       product: refund.product ? refund.product.name : 'your product',
       quantity: refund.quantity,
-      amount: refund.refundAmount,
-      orderId: refund.orderId,
-    }));
+    });
   }
   return res.status(200).json(refund);
 }

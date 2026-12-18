@@ -82,4 +82,23 @@ function cardFingerprint(number) {
   };
 }
 
-module.exports = { validateCard, charge, cardFingerprint, passesLuhn, digitsOnly };
+// Refund back to the card (Jira DP-82, requirement 16 and cancelling in 14).
+// The bank only gives back money that was really paid with this card:
+// paid = amount of the original payment, alreadyRefunded = what was given back before.
+// Works in cents so 0.1 + 0.2 problems cannot happen.
+// Returns { approved: true, remaining } or { approved: false, reason }.
+const toCents = (value) => Math.round(Number(value) * 100);
+
+function refund({ paid, alreadyRefunded = 0, amount }) {
+  const paidCents = toCents(paid);
+  const doneCents = toCents(alreadyRefunded);
+  const askCents = toCents(amount);
+  if (!(askCents > 0)) return { approved: false, reason: 'The refund amount must be more than zero.' };
+  if (!(paidCents > 0)) return { approved: false, reason: 'There is no payment to refund.' };
+  if (askCents > paidCents - doneCents) {
+    return { approved: false, reason: 'The refund is more than what is left of the payment.' };
+  }
+  return { approved: true, remaining: (paidCents - doneCents - askCents) / 100 };
+}
+
+module.exports = { validateCard, charge, refund, cardFingerprint, passesLuhn, digitsOnly };
