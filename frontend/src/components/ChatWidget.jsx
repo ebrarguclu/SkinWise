@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { getAttachment, getConversation, getMessages, sendAttachment, sendMessage, startChat, USE_CHAT_MOCK } from '../api/chat.js'
-import { POLL_MS, chatStatusText, getGuestToken, lastMessageId, mergeMessages } from '../lib/chat.js'
+import { CLOSED_POLL_MS, POLL_MS, chatStatusText, countUnread, getGuestToken, lastMessageId, mergeMessages, unreadLabel } from '../lib/chat.js'
 import { usePolling } from '../hooks/usePolling.js'
 import { ChatInput, ChatMessages } from './ChatMessages.jsx'
 import './Chat.css'
@@ -11,6 +11,16 @@ import './Chat.css'
 // New agent messages are fetched every few seconds, so they appear without refreshing.
 const OPEN_KEY = 'sw_chat_open'
 const CHAT_KEY = 'sw_chat_conversation' // { owner, id }: the open chat survives a page refresh
+const SEEN_KEY = 'sw_chat_seen' // { owner, id }: last message the customer saw, for the unread badge
+
+function readSeen(owner) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SEEN_KEY))
+    return saved?.owner === owner ? Number(saved.id) || 0 : 0
+  } catch {
+    return 0
+  }
+}
 
 function readSavedChat(owner) {
   try {
@@ -38,6 +48,7 @@ export default function ChatWidget() {
   const [conversation, setConversation] = useState(null)
   const [messages, setMessages] = useState([])
   const [error, setError] = useState('')
+  const [seenId, setSeenId] = useState(0)
 
   // A guest who logs in (or a customer who logs out) gets her own chat, not the previous one.
   useEffect(() => {
@@ -46,7 +57,16 @@ export default function ChatWidget() {
     setConversation(null)
     setMessages([])
     setError('')
+    setSeenId(readSeen(owner))
   }, [owner, loading])
+
+  // While the window is open every message counts as seen (unread badge, Sprint 5).
+  useEffect(() => {
+    if (!open || !messages.length) return
+    const last = lastMessageId(messages)
+    setSeenId(last)
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify({ owner, id: last })) } catch { /* storage unavailable */ }
+  }, [open, messages, owner])
 
   useEffect(() => {
     try { sessionStorage.setItem(OPEN_KEY, open ? '1' : '0') } catch { /* storage unavailable */ }
@@ -74,7 +94,8 @@ export default function ChatWidget() {
       }
     }
   }
-  usePolling(refresh, POLL_MS, open && !loading && Boolean(chatId) && conversation?.status !== 'closed')
+  // Open: check often so replies appear at once. Closed: check less often, only to show the unread badge.
+  usePolling(refresh, open ? POLL_MS : CLOSED_POLL_MS, !loading && Boolean(chatId) && conversation?.status !== 'closed')
 
   // file: optional PDF, image or video sent with the text (Madde 13)
   const send = async (body, file = null) => {
@@ -104,6 +125,7 @@ export default function ChatWidget() {
   if (loading || (user && user.role !== 'customer')) return null
 
   const closed = conversation?.status === 'closed'
+  const unread = open ? 0 : countUnread(messages, seenId)
   return (
     <div className="chat-widget">
       {open && (
@@ -134,10 +156,11 @@ export default function ChatWidget() {
         className="chat-fab"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        aria-label={open ? 'Close live chat' : 'Open live chat'}
+        aria-label={open ? 'Close live chat' : unread ? `Open live chat, ${unread} new ${unread === 1 ? 'message' : 'messages'}` : 'Open live chat'}
       >
         {open ? '✕' : '💬'}
         {!open && <span className="chat-fab-label">Chat with us</span>}
+        {unread > 0 && <span className="chat-badge" aria-hidden="true">{unreadLabel(unread)}</span>}
       </button>
     </div>
   )

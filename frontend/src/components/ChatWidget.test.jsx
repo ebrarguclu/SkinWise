@@ -59,6 +59,28 @@ describe('ChatWidget', () => {
     }
   })
 
+  test('a closed chat shows a badge for new agent messages, cleared when it opens (Sprint 5)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      render(<ChatWidget />)
+      fireEvent.click(screen.getByRole('button', { name: 'Open live chat' }))
+      await sendAs('Hello')
+      fireEvent.click(screen.getByRole('button', { name: 'Close chat window' }))
+      const { id } = JSON.parse(localStorage.getItem('sw_chat_conversation'))
+      await claimChat(id, agent)
+      await sendMessage(id, 'Hi!', agent)
+      await sendMessage(id, 'How can I help?', agent)
+      await act(async () => { await vi.advanceTimersByTimeAsync(11000) })
+      expect(screen.getByRole('button', { name: 'Open live chat, 2 new messages' })).toBeTruthy()
+
+      fireEvent.click(screen.getByRole('button', { name: /Open live chat/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Close chat window' }))
+      expect(screen.getByRole('button', { name: 'Open live chat' })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test('is hidden for staff, who use the agent screen', () => {
     auth.value = { user: { id: 'a1', name: 'Mert', role: 'support_agent' }, loading: false }
     render(<ChatWidget />)

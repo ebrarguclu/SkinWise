@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import { createChatMock } from '../api/chatMock.js'
 import {
-  MAX_MESSAGE_LENGTH, chatStatusText, getGuestToken, lastMessageId, mergeMessages, timeAgo, waitingTime,
+  MAX_MESSAGE_LENGTH, chatStatusText, countUnread, getGuestToken, lastMessageId, mergeMessages, timeAgo, unreadLabel, waitingTime,
 } from './chat.js'
 
 function memoryStorage() {
@@ -162,5 +162,32 @@ describe('chat helpers', () => {
     const token = getGuestToken(storage)
     expect(token).toBeTruthy()
     expect(getGuestToken(storage)).toBe(token)
+  })
+})
+
+// Unread badge on the chat button (Sprint 5)
+describe('countUnread and unreadLabel', () => {
+  const msgs = [
+    { id: 1, senderRole: 'customer' },
+    { id: 2, senderRole: 'agent' },
+    { id: 3, senderRole: 'agent' },
+    { id: 4, senderRole: 'customer' },
+  ]
+
+  test('counts only agent messages after the last one seen', () => {
+    expect(countUnread(msgs, 0)).toBe(2)
+    expect(countUnread(msgs, 2)).toBe(1)
+    expect(countUnread(msgs, 4)).toBe(0)
+  })
+
+  test("the customer's own messages never count", () => {
+    expect(countUnread([{ id: 9, senderRole: 'customer' }], 0)).toBe(0)
+    expect(countUnread([], 0)).toBe(0)
+  })
+
+  test('the label stays short', () => {
+    expect(unreadLabel(1)).toBe('1')
+    expect(unreadLabel(9)).toBe('9')
+    expect(unreadLabel(12)).toBe('9+')
   })
 })
