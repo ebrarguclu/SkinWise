@@ -25,5 +25,8 @@
   .adm-totals { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 560px) {
-  .adm-grid { grid-template-columns: 1fr; }
+  .adm-grid { grid-template-columns: minmax(0, 1fr); }
 }
+/* A very long category name stays inside the page on phones */
+.adm-chip { max-width: 100%; overflow-wrap: anywhere; }
+.adm-grid select { width: 100%; min-width: 0; }

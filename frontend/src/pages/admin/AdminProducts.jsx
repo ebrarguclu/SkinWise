@@ -137,6 +137,7 @@ function StockCell({ product, onChanged }) {
 function Categories({ categories, setCategories }) {
   const toast = useToast()
   const [name, setName] = useState('')
+  const [slug, setSlug] = useState('')
   const [icon, setIcon] = useState('🧴')
   const [busy, setBusy] = useState(false)
 
@@ -145,9 +146,12 @@ function Categories({ categories, setCategories }) {
     if (!name.trim()) return
     setBusy(true)
     try {
-      const created = await createCategory({ name: name.trim(), icon })
+      // An empty slug is made from the name by the backend: "Eye Care" -> eye-care
+      const created = await createCategory({ name: name.trim(), slug: slug.trim() || undefined, icon })
       setCategories((list) => [...list, created])
       setName('')
+      setSlug('')
+      setIcon('🧴')
       toast.success(`Category “${created.name}” added`)
     } catch (err) {
       toast.error(err.status ? err.message : 'The category could not be added')
@@ -172,7 +176,7 @@ function Categories({ categories, setCategories }) {
       <h2 style={{ marginTop: 0 }}>Categories</h2>
       <div className="row gap-s wrap">
         {categories.map((c) => (
-          <span key={c.id} className="adm-chip">
+          <span key={c.id} className="adm-chip" title={`/products?category=${c.slug}`}>
             {c.icon} {c.name} <small className="muted">({c.productCount})</small>
             <button type="button" onClick={() => remove(c)} aria-label={`Delete category ${c.name}`} title={c.productCount > 0 ? 'Move or remove its products first' : 'Delete'}>✕</button>
           </span>
@@ -181,11 +185,16 @@ function Categories({ categories, setCategories }) {
       <form className="row gap-s wrap mt" onSubmit={add}>
         <input value={icon} onChange={(e) => setIcon(e.target.value)} aria-label="Category emoji" style={{ width: 64 }} maxLength={8} />
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New category, e.g. Eye Care" aria-label="New category name" maxLength={50} />
+        <input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="Slug, e.g. eye-care" aria-label="Category slug, used in the page address" maxLength={50} pattern="[a-z0-9\-]+" title="Small letters, numbers and dashes" />
         <Button type="submit" size="sm" loading={busy} disabled={!name.trim()}>Add category</Button>
       </form>
     </section>
   )
 }
+
+// Changes the "(8)" next to a category when a product is added, moved or removed
+const countProduct = (categoryId, by) => (list) =>
+  list.map((c) => (c.id === categoryId ? { ...c, productCount: Math.max(c.productCount + by, 0) } : c))
 
 export default function AdminProducts() {
   const toast = useToast()
@@ -212,11 +221,15 @@ export default function AdminProducts() {
     if (mode === 'new') {
       const created = await createProduct(body)
       setProducts((list) => [...list, created])
-      setCategories((list) => list.map((c) => (c.id === created.categoryId ? { ...c, productCount: c.productCount + 1 } : c)))
+      setCategories(countProduct(created.categoryId, 1))
       toast.success(`“${created.name}” added to the store`)
     } else {
       const updated = await updateProduct(mode.id, body)
       setProducts((list) => list.map((p) => (p.id === updated.id ? updated : p)))
+      if (updated.categoryId !== mode.categoryId) { // moved to another category: both counts change
+        setCategories(countProduct(mode.categoryId, -1))
+        setCategories(countProduct(updated.categoryId, 1))
+      }
       toast.success('Product saved')
     }
     setMode(null)
@@ -227,7 +240,7 @@ export default function AdminProducts() {
     try {
       await removeProduct(p.id)
       setProducts((list) => list.filter((x) => x.id !== p.id))
-      setCategories((list) => list.map((c) => (c.id === p.categoryId ? { ...c, productCount: Math.max(c.productCount - 1, 0) } : c)))
+      setCategories(countProduct(p.categoryId, -1))
       toast.info(`“${p.name}” removed`)
     } catch (err) {
       toast.error(err.status ? err.message : 'The product could not be removed')
