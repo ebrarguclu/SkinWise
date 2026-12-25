@@ -2,7 +2,9 @@
 // Shared client (secret key): users cannot write these tables. The role check is done
 // by requireRole('product_manager') in routes/adminProductRoutes.js.
 const supabase = require('../config/supabaseClient');
-const { cleanProduct, cleanStockChange, cleanCategory } = require('../lib/productRules');
+const {
+  cleanProduct, cleanStockChange, cleanCategory, findSameCategory, MAX_STOCK,
+} = require('../lib/productRules');
 const { reserveStock, releaseStock } = require('../lib/stock');
 
 const PRODUCT_FIELDS = 'id, category_id, name, brand, model, serial_number, description, price, cost, '
@@ -14,9 +16,10 @@ function serverError(res, error) {
   return res.status(500).json({ error: 'Internal server error' });
 }
 
+// isSafeInteger: a very long number does not fit in the id column; it is "not found", not a server error
 const toId = (value) => {
   const id = Number(value);
-  return Number.isInteger(id) && id > 0 ? id : null;
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
 
 function toProduct(row) {
@@ -45,9 +48,23 @@ function toProduct(row) {
   };
 }
 
+// The serial number is the only text that must be unique. The answer names the product that
+// already uses it. A removed product is not in the manager's list any more but keeps its
+// serial number (old orders need it), so without this the manager could not find the reason.
+async function serialNumberTaken(res, serialNumber) {
+  const { data: other, error } = await supabase
+    .from('products').select('id, name, is_active').eq('serial_number', serialNumber).maybeSingle();
+  if (error || !other) return res.status(409).json({ error: 'This serial number is already used' });
+  return res.status(409).json({
+    error: other.is_active
+      ? `This serial number is already used by “${other.name}” (#${other.id})`
+      : `This serial number belongs to “${other.name}” (#${other.id}), which was removed from the store. Use a different one.`,
+  });
+}
+
 // Postgres error codes turned into answers for the manager
-function dbProblem(res, error) {
-  if (error.code === '23505') return res.status(409).json({ error: 'This serial number or name is already used' });
+function dbProblem(res, error, values) {
+  if (error.code === '23505') return serialNumberTaken(res, values.serial_number);
   if (error.code === '23503') return res.status(400).json({ error: 'This category does not exist' });
   return serverError(res, error);
 }
@@ -69,7 +86,7 @@ async function createProduct(req, res) {
   if (inputError) return res.status(400).json({ error: inputError });
 
   const { data, error } = await supabase.from('products').insert(values).select(PRODUCT_FIELDS).single();
-  if (error) return dbProblem(res, error);
+  if (error) return dbProblem(res, error, values);
   return res.status(201).json(toProduct(data));
 }
 
@@ -82,7 +99,7 @@ async function updateProduct(req, res) {
 
   const { data, error } = await supabase.from('products').update(values)
     .eq('id', id).eq('is_active', true).select(PRODUCT_FIELDS).maybeSingle();
-  if (error) return dbProblem(res, error);
+  if (error) return dbProblem(res, error, values);
   if (!data) return res.status(404).json({ error: 'Product not found' });
   return res.status(200).json(toProduct(data));
 }
@@ -121,6 +138,12 @@ async function changeStock(req, res) {
   if (error) return serverError(res, error);
   if (!product) return res.status(404).json({ error: 'Product not found' });
 
+  // The same limit as when a product is added. A typing mistake (one zero too many) is caught
+  // here instead of growing the stock until the number no longer fits in the database.
+  if (change > 0 && product.stock + change > MAX_STOCK) {
+    return res.status(409).json({ error: `Stock can be at most ${MAX_STOCK}. There are ${product.stock} now, so you can add up to ${Math.max(MAX_STOCK - product.stock, 0)}.` });
+  }
+
   const line = [{ productId: id, name: product.name, quantity: Math.abs(change) }];
   if (change > 0) {
     if (!(await releaseStock(line))) return res.status(500).json({ error: 'Internal server error' });
@@ -128,7 +151,10 @@ async function changeStock(req, res) {
     const result = await reserveStock(line);
     if (result.error) {
       if (result.error.status === 409) {
-        return res.status(409).json({ error: `Only ${result.error.body.available} in stock, cannot remove ${-change}` });
+        const { available } = result.error.body;
+        return res.status(409).json({
+          error: available > 0 ? `Only ${available} in stock, cannot remove ${-change}` : 'This product is already out of stock',
+        });
       }
       return res.status(result.error.status).json(result.error.body);
     }
@@ -150,10 +176,17 @@ async function listCategories(req, res) {
   return res.status(200).json((data || []).map((c) => ({ ...c, productCount: counts[c.id] || 0 })));
 }
 
-// POST /admin/catalog/categories  body: { name, icon?, slug? } -> 201
+// POST /admin/catalog/categories  body: { name, icon?, slug? } -> 201, or 409 when it already exists
 async function createCategory(req, res) {
   const { values, error: inputError } = cleanCategory(req.body);
   if (inputError) return res.status(400).json({ error: inputError });
+
+  const { data: existing, error: readError } = await supabase.from('categories').select('name, slug');
+  if (readError) return serverError(res, readError);
+  const same = findSameCategory(existing, values);
+  if (same) return res.status(409).json({ error: `The category “${same.name}” (${same.slug}) already exists` });
+
+  // The unique columns still protect against two managers adding it at the same moment (23505)
   const { data, error } = await supabase.from('categories').insert(values).select('id, name, slug, icon').single();
   if (error) {
     if (error.code === '23505') return res.status(409).json({ error: 'A category with this name already exists' });

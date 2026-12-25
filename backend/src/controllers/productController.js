@@ -41,6 +41,13 @@ const SORTS = {
   popular: [['sold_count', { ascending: false }], ['rating', { ascending: false }], ['id', { ascending: true }]],
 };
 
+// A database error can name tables, columns or queries. It is written only to the server
+// log; the visitor gets a general message (requirement 17).
+function serverError(res, error) {
+  console.error('Catalog error:', error && error.message ? error.message : error);
+  return res.status(500).json({ error: 'Internal server error' }); // 500 = sunucu hatası
+}
+
 // GET /products                          -> tum urunler
 // GET /products?category=serum           -> sadece o kategorinin urunleri
 // GET /products?q=vitamin c              -> adinda/aciklamasinda "vitamin" VE "c" gecen urunler
@@ -89,17 +96,17 @@ async function getAllProducts(req, res) {
 
   const { data, error } = await query;
 
-  if (error) {
-    return res.status(500).json({ error: error.message }); // 500 = sunucu hatası
-  }
+  if (error) return serverError(res, error);
   return res.status(200).json(data ?? []);                 // kategoride urun yoksa bos liste
 }
 
 async function getProductById(req, res) {
   const id = Number(req.params.id);
 
-  // sayi olmayan id'ler veritabanina gitmeden 404 doner
-  if (!Number.isInteger(id) || id <= 0) {
+  // sayi olmayan id'ler veritabanina gitmeden 404 doner.
+  // isSafeInteger: a very long number does not fit in the database's id column and used to
+  // give a 500 ("could not be loaded") instead of "Product not found".
+  if (!Number.isSafeInteger(id) || id <= 0) {
     return res.status(404).json({ error: 'Product not found' });
   }
 
@@ -109,9 +116,7 @@ async function getProductById(req, res) {
     .eq('id', id)
     .maybeSingle();
 
-  if (error) {
-    return res.status(500).json({ error: error.message });
-  }
+  if (error) return serverError(res, error);
   if (!data) {
     return res.status(404).json({ error: 'Product not found' });
   }

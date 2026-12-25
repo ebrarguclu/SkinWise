@@ -17,6 +17,7 @@
 drop view  if exists public.product_catalog;
 drop view  if exists public.delivery_list;
 drop table if exists public.chat_messages      cascade;
+drop table if exists public.payment_locks      cascade;
 drop table if exists public.chat_conversations cascade;
 drop table if exists public.refund_requests    cascade;
 drop table if exists public.wishlist_items     cascade;
@@ -427,6 +428,18 @@ grant  execute on function public.release_stock(jsonb) to service_role;
 
 
 -- ---------------------------------------------------------------------
+-- PAYMENT_LOCKS - pay only once (Madde 18). Bir musteri ayni anda tek odeme yapabilir.
+--   Odeme baslarken satir eklenir, bitince silinir. user_id primary key oldugu icin
+--   iki sekmeden gelen ikinci odeme eklenemez (23505) ve 409 alir.
+--   2 dakikadan eski satir yarim kalmis sayilir ve backend tarafindan temizlenir.
+-- ---------------------------------------------------------------------
+create table public.payment_locks (
+  user_id    uuid primary key references auth.users (id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+
+
+-- ---------------------------------------------------------------------
 -- 13) GUVENLIK (RLS) - tum tablolarda acik.
 --     Herkese acik olan tek sey katalog: kategoriler ve aktif urunler.
 --     Giris yapan kullanici sadece kendi profilini okuyabilir.
@@ -445,6 +458,7 @@ alter table public.wishlist_items     enable row level security;
 alter table public.refund_requests    enable row level security;
 alter table public.chat_conversations enable row level security;
 alter table public.chat_messages      enable row level security;
+alter table public.payment_locks      enable row level security;
 
 -- Kullanici sadece kendi profilini okuyabilir, hicbir satiri degistiremez.
 -- Boylece kimse kendi rolunu yukseltemez.

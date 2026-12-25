@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import PageHeader from '../../components/PageHeader.jsx'
 import Loader from '../../components/Loader.jsx'
 import ErrorMessage from '../../components/ErrorMessage.jsx'
@@ -6,6 +7,7 @@ import EmptyState from '../../components/EmptyState.jsx'
 import Button from '../../components/Button.jsx'
 import { useToast } from '../../context/ToastContext.jsx'
 import { formatPrice } from '../../data/products.js'
+import { isLowStock, LOW_STOCK_LIMIT, lowStockProducts } from '../../lib/stock.js'
 import {
   changeStock, createCategory, createProduct, fetchAdminCategories, fetchAdminProducts,
   removeCategory, removeProduct, updateProduct,
@@ -51,7 +53,15 @@ function ProductForm({ categories, initial, editing, onSave, onCancel }) {
   const [form, setForm] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const formRef = useRef(null)
   const on = (key) => (e) => setForm({ ...form, [key]: e.target.value })
+
+  // The form is above the list. When Edit is clicked far down the list, show the form:
+  // before, it opened off the screen and it looked as if the button did nothing.
+  useEffect(() => {
+    formRef.current?.scrollIntoView?.({ block: 'start' })
+    formRef.current?.querySelector('input')?.focus({ preventScroll: true })
+  }, [])
 
   const submit = async (e) => {
     e.preventDefault()
@@ -70,7 +80,7 @@ function ProductForm({ categories, initial, editing, onSave, onCancel }) {
   )
 
   return (
-    <form className="card pad adm-form" onSubmit={submit}>
+    <form ref={formRef} className="card pad adm-form" onSubmit={submit} aria-label={editing ? `Edit ${initial.name}` : 'Add a product'}>
       <h3 style={{ margin: 0 }}>{editing ? `Edit “${initial.name}”` : 'Add a product'}</h3>
       <div className="adm-grid">
         {field('name', 'Name', { required: true, maxLength: 200 })}
@@ -126,7 +136,7 @@ function StockCell({ product, onChanged }) {
 
   return (
     <div className="adm-stock">
-      <strong className={product.stock === 0 ? 'stock out' : product.stock < 5 ? 'adm-low' : ''}>{product.stock}</strong>
+      <strong className={product.stock === 0 ? 'stock out' : isLowStock(product.stock) ? 'adm-low' : ''}>{product.stock}</strong>
       <input type="number" min="1" step="1" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={`Stock change for ${product.name}`} placeholder="qty" />
       <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => apply(1)} aria-label={`Add stock to ${product.name}`}>+</button>
       <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => apply(-1)} aria-label={`Remove stock from ${product.name}`}>−</button>
@@ -137,6 +147,7 @@ function StockCell({ product, onChanged }) {
 function Categories({ categories, setCategories }) {
   const toast = useToast()
   const [name, setName] = useState('')
+  const [slug, setSlug] = useState('')
   const [icon, setIcon] = useState('🧴')
   const [busy, setBusy] = useState(false)
 
@@ -145,9 +156,12 @@ function Categories({ categories, setCategories }) {
     if (!name.trim()) return
     setBusy(true)
     try {
-      const created = await createCategory({ name: name.trim(), icon })
+      // An empty slug is made from the name by the backend: "Eye Care" -> eye-care
+      const created = await createCategory({ name: name.trim(), slug: slug.trim() || undefined, icon })
       setCategories((list) => [...list, created])
       setName('')
+      setSlug('')
+      setIcon('🧴')
       toast.success(`Category “${created.name}” added`)
     } catch (err) {
       toast.error(err.status ? err.message : 'The category could not be added')
@@ -172,7 +186,7 @@ function Categories({ categories, setCategories }) {
       <h2 style={{ marginTop: 0 }}>Categories</h2>
       <div className="row gap-s wrap">
         {categories.map((c) => (
-          <span key={c.id} className="adm-chip">
+          <span key={c.id} className="adm-chip" title={`/products?category=${c.slug}`}>
             {c.icon} {c.name} <small className="muted">({c.productCount})</small>
             <button type="button" onClick={() => remove(c)} aria-label={`Delete category ${c.name}`} title={c.productCount > 0 ? 'Move or remove its products first' : 'Delete'}>✕</button>
           </span>
@@ -181,11 +195,16 @@ function Categories({ categories, setCategories }) {
       <form className="row gap-s wrap mt" onSubmit={add}>
         <input value={icon} onChange={(e) => setIcon(e.target.value)} aria-label="Category emoji" style={{ width: 64 }} maxLength={8} />
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="New category, e.g. Eye Care" aria-label="New category name" maxLength={50} />
+        <input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="Slug, e.g. eye-care" aria-label="Category slug, used in the page address" maxLength={50} pattern="[a-z0-9\-]+" title="Small letters, numbers and dashes" />
         <Button type="submit" size="sm" loading={busy} disabled={!name.trim()}>Add category</Button>
       </form>
     </section>
   )
 }
+
+// Changes the "(8)" next to a category when a product is added, moved or removed
+const countProduct = (categoryId, by) => (list) =>
+  list.map((c) => (c.id === categoryId ? { ...c, productCount: Math.max(c.productCount + by, 0) } : c))
 
 export default function AdminProducts() {
   const toast = useToast()
@@ -194,6 +213,9 @@ export default function AdminProducts() {
   const [state, setState] = useState('loading')
   const [mode, setMode] = useState(null) // null | 'new' | product being edited
   const [query, setQuery] = useState('')
+  // The low-stock list has its own address, so the Overview page can open it
+  const [params, setParams] = useSearchParams()
+  const onlyLow = params.get('stock') === 'low'
 
   const load = async () => {
     setState('loading')
@@ -208,18 +230,29 @@ export default function AdminProducts() {
   }
   useEffect(() => { load() }, [])
 
+  // Closes the form and goes back to the row that was being edited
+  const closeForm = () => {
+    const id = mode?.id
+    setMode(null)
+    if (id) setTimeout(() => document.getElementById(`product-row-${id}`)?.scrollIntoView?.({ block: 'center' }))
+  }
+
   const save = async (body) => {
     if (mode === 'new') {
       const created = await createProduct(body)
       setProducts((list) => [...list, created])
-      setCategories((list) => list.map((c) => (c.id === created.categoryId ? { ...c, productCount: c.productCount + 1 } : c)))
+      setCategories(countProduct(created.categoryId, 1))
       toast.success(`“${created.name}” added to the store`)
     } else {
       const updated = await updateProduct(mode.id, body)
       setProducts((list) => list.map((p) => (p.id === updated.id ? updated : p)))
+      if (updated.categoryId !== mode.categoryId) { // moved to another category: both counts change
+        setCategories(countProduct(mode.categoryId, -1))
+        setCategories(countProduct(updated.categoryId, 1))
+      }
       toast.success('Product saved')
     }
-    setMode(null)
+    closeForm()
   }
 
   const remove = async (p) => {
@@ -227,14 +260,16 @@ export default function AdminProducts() {
     try {
       await removeProduct(p.id)
       setProducts((list) => list.filter((x) => x.id !== p.id))
-      setCategories((list) => list.map((c) => (c.id === p.categoryId ? { ...c, productCount: Math.max(c.productCount - 1, 0) } : c)))
+      setCategories(countProduct(p.categoryId, -1))
+      setMode((m) => (m?.id === p.id ? null : m)) // its edit form cannot be saved any more
       toast.info(`“${p.name}” removed`)
     } catch (err) {
       toast.error(err.status ? err.message : 'The product could not be removed')
     }
   }
 
-  const shown = products.filter((p) => !query.trim() || `${p.name} ${p.brand} ${p.serialNumber}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const low = lowStockProducts(products)
+  const shown = (onlyLow ? low : products).filter((p) => !query.trim() || `${p.name} ${p.brand} ${p.serialNumber}`.toLowerCase().includes(query.trim().toLowerCase()))
 
   return (
     <>
@@ -254,16 +289,27 @@ export default function AdminProducts() {
               initial={mode === 'new' ? EMPTY : fromProduct(mode)}
               editing={mode !== 'new'}
               onSave={save}
-              onCancel={() => setMode(null)}
+              onCancel={closeForm}
             />
           )}
 
           <div className="row between center wrap gap-s mt">
-            <h2 style={{ margin: 0 }}>Products <small className="muted">({products.length})</small></h2>
+            <h2 style={{ margin: 0 }}>Products</h2>
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, brand or serial…" aria-label="Search products" style={{ minWidth: 240 }} />
           </div>
 
-          {shown.length === 0 ? <EmptyState icon="📦" title="No products" text={query ? 'Try another search.' : 'Add the first product.'} /> : (
+          <div className="adm-tabs mt" role="group" aria-label="Filter by stock" style={{ marginBottom: 0 }}>
+            <Button size="sm" variant={onlyLow ? 'outline' : 'primary'} aria-pressed={!onlyLow} onClick={() => setParams({})}>All products ({products.length})</Button>
+            <Button size="sm" variant={onlyLow ? 'primary' : 'outline'} aria-pressed={onlyLow} onClick={() => setParams({ stock: 'low' })}>Low stock, {LOW_STOCK_LIMIT} or fewer ({low.length})</Button>
+          </div>
+
+          {shown.length === 0 ? (
+            <EmptyState
+              icon={onlyLow && !query ? '✅' : '📦'}
+              title={onlyLow && !query ? 'Nothing is running out' : 'No products'}
+              text={query ? 'Try another search.' : onlyLow ? `Every product has more than ${LOW_STOCK_LIMIT} left.` : 'Add the first product.'}
+            />
+          ) : (
             <div className="adl-wrap mt">
               <table className="adl-table">
                 <thead>
@@ -274,7 +320,7 @@ export default function AdminProducts() {
                 </thead>
                 <tbody>
                   {shown.map((p) => (
-                    <tr key={p.id}>
+                    <tr key={p.id} id={`product-row-${p.id}`}>
                       <td>#{p.id}</td>
                       <td><span aria-hidden="true">{p.emoji}</span> <strong>{p.name}</strong><small className="muted block">{p.brand} · {p.distributor}</small></td>
                       <td>{p.category}</td>

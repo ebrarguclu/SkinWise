@@ -56,6 +56,10 @@ describe('paymentErrorMessage', () => {
     expect(paymentErrorMessage({ status: 409, message: 'Only 1 of "Toner" left in stock.' }))
       .toBe('Only 1 of "Toner" left in stock. Please update your cart.')
   })
+  test('a payment already running in another tab is not told to update the cart', () => {
+    const message = 'Your payment is already being processed. Please wait for it to finish and check My Orders before trying again.'
+    expect(paymentErrorMessage({ status: 409, message, data: { reason: 'payment_in_progress' } })).toBe(message)
+  })
   test('anything else gives a general message', () => {
     expect(paymentErrorMessage(new Error('Failed to fetch'))).toBe('The payment could not be completed. Please try again.')
   })

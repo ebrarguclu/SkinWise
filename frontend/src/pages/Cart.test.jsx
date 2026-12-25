@@ -3,7 +3,7 @@
 // (jsdom) and checked the way a customer sees them. The cart and toast contexts
 // are replaced with simple stand-ins so no backend is needed.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 const cart = vi.hoisted(() => ({ value: null }))
@@ -75,6 +75,22 @@ describe('Cart page', () => {
     expect(screen.getByText('Out of stock now. Please remove it to continue.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Remove Vitamin C Serum' }))
     expect(cart.value.remove).toHaveBeenCalledWith(1)
+  })
+
+  test('E1: says "Item removed" only when the product was really removed', async () => {
+    useCartWith([line()], { remove: vi.fn().mockResolvedValue(true) })
+    show(<Cart />)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Vitamin C Serum' }))
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('Item removed from cart'))
+  })
+
+  test('E1: a failed remove does not say "Item removed"', async () => {
+    useCartWith([line()], { remove: vi.fn().mockResolvedValue(false) })
+    show(<Cart />)
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Vitamin C Serum' }))
+    await waitFor(() => expect(cart.value.remove).toHaveBeenCalledWith(1))
+    await Promise.resolve()
+    expect(toast.info).not.toHaveBeenCalled()
   })
 
   test('a guest with a normal cart is sent to login before checkout', () => {

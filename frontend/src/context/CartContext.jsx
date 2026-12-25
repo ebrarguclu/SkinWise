@@ -104,12 +104,19 @@ export function CartProvider({ children }) {
     }
   }
 
+  // Returns true when the product was removed, false when the backend refused,
+  // so the cart page only says "Item removed" when it really was (bug E1).
   const remove = async (id) => {
-    if (!loggedIn) return setGuestItems((prev) => removeItem(prev, id))
+    if (!loggedIn) {
+      setGuestItems((prev) => removeItem(prev, id))
+      return true
+    }
     try {
       await save(() => removeCartItem(id))
+      return true
     } catch (error) {
       toast.error(error.status ? error.message : 'Could not update your cart. Please try again.')
+      return false
     }
   }
 

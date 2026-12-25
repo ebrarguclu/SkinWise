@@ -74,6 +74,9 @@ function query(table) {
         if (table === 'categories' && all.some((r) => r.name === v.name || r.slug === v.slug)) {
           return { data: null, error: { code: '23505', message: 'duplicate' } };
         }
+        if (table === 'products' && all.some((r) => r.serial_number === v.serial_number)) {
+          return { data: null, error: { code: '23505', message: 'duplicate' } };
+        }
       }
       result = list.map((v) => {
         const row = { id: nextId++, created_at: new Date().toISOString(), ...v };
@@ -87,6 +90,10 @@ function query(table) {
       });
     } else {
       const matched = all.filter((r) => s.filters.every((f) => f(joins(table, r))));
+      if (table === 'products' && s.op === 'update' && s.values.serial_number !== undefined
+        && all.some((r) => !matched.includes(r) && r.serial_number === s.values.serial_number)) {
+        return { data: null, error: { code: '23505', message: 'duplicate' } };
+      }
       if (s.op === 'update') matched.forEach((r) => Object.assign(r, s.values));
       if (s.op === 'delete') {
         for (const r of matched) all.splice(all.indexOf(r), 1);

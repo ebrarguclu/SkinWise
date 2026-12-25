@@ -12,6 +12,10 @@ function mockRes() {
   return res;
 }
 
+// Failed queries are logged on the server; keep the test output clean
+beforeEach(() => jest.spyOn(console, 'error').mockImplementation(() => {}));
+afterEach(() => console.error.mockRestore());
+
 test('GET /products returns 200 and the product list', async () => {
   const fakeProducts = [{ id: 1, name: 'Niacinamide Serum' }];
   supabase.from.mockReturnValue({
@@ -35,7 +39,7 @@ test('GET /products returns 500 when the database fails', async () => {
   await getAllProducts({}, res);
 
   expect(res.status).toHaveBeenCalledWith(500);
-  expect(res.json).toHaveBeenCalledWith({ error: 'DB down' });
+  expect(res.json).toHaveBeenCalledWith({ error: 'Internal server error' });
 });
 
 // ---------- GET /products?category=... (kategoriye gore urunler) ----------
@@ -106,7 +110,7 @@ test('GET /products?category=serum returns 500 when the database fails', async (
   await getAllProducts({ query: { category: 'serum' } }, res);
 
   expect(res.status).toHaveBeenCalledWith(500);
-  expect(res.json).toHaveBeenCalledWith({ error: 'DB down' });
+  expect(res.json).toHaveBeenCalledWith({ error: 'Internal server error' });
 });
 
 // ---------- GET /products?q=...&sort=... (arama ve siralama, Sprint 2) ----------
@@ -256,7 +260,7 @@ test('GET /products?q= returns 500 when the database fails', async () => {
   await getAllProducts({ query: { q: 'serum', sort: 'popular' } }, res);
 
   expect(res.status).toHaveBeenCalledWith(500);
-  expect(res.json).toHaveBeenCalledWith({ error: 'DB down' });
+  expect(res.json).toHaveBeenCalledWith({ error: 'Internal server error' });
 });
 
 test('searchWords keeps letters, numbers and + - . \' and at most 5 words', () => {
@@ -353,7 +357,7 @@ test('GET /products/:id returns 500 when the database fails', async () => {
   await getProductById({ params: { id: '3' } }, res);
 
   expect(res.status).toHaveBeenCalledWith(500);
-  expect(res.json).toHaveBeenCalledWith({ error: 'DB down' });
+  expect(res.json).toHaveBeenCalledWith({ error: 'Internal server error' });
 });
 
 // ---------- DP-66: a search with only symbols finds nothing ----------
@@ -401,4 +405,35 @@ test('GET /products?sort=price-asc never sorts by the normal price, so discounts
   const columns = query.order.mock.calls.map(([column]) => column);
   expect(columns).not.toContain('price');
   expect(columns.filter((c) => c === 'final_price')).toHaveLength(2);
+});
+
+// ---------- Errors never show database details ----------
+describe('database details stay on the server', () => {
+  const dbError = { code: '42P01', message: 'relation "public.product_catalog" does not exist' };
+
+  test('the list and the product page answer with a general message and log the real one', async () => {
+    mockChainQuery({ data: null, error: dbError });
+    const list = mockRes();
+    await getAllProducts({ query: { q: 'serum' } }, list);
+
+    mockSingleResult({ data: null, error: dbError });
+    const detail = mockRes();
+    await getProductById({ params: { id: '3' } }, detail);
+
+    for (const res of [list, detail]) {
+      expect(res.status).toHaveBeenCalledWith(500);
+      expect(JSON.stringify(res.json.mock.calls)).not.toMatch(/relation|product_catalog/);
+    }
+    expect(console.error).toHaveBeenCalledTimes(2);
+    expect(console.error).toHaveBeenCalledWith('Catalog error:', dbError.message);
+  });
+
+  test.each(['99999999999999999999', '9007199254740993', '1e30'])('product id %s is "not found" without asking the database', async (id) => {
+    supabase.from.mockClear();
+    const res = mockRes();
+    await getProductById({ params: { id } }, res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Product not found' });
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
 });

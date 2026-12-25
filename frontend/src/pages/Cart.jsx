@@ -82,7 +82,7 @@ export default function Cart() {
                 </div>
                 <strong className="cart-line-total">{formatPrice(i.price * i.qty)}</strong>
                 <button className="btn-icon cart-remove" aria-label={`Remove ${i.name}`} disabled={updating}
-                  onClick={async () => { await remove(i.id); toast.info('Item removed from cart') }}>🗑</button>
+                  onClick={async () => { if (await remove(i.id)) toast.info('Item removed from cart') }}>🗑</button>
               </div>
             )
           })}

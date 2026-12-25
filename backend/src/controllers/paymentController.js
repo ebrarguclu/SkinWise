@@ -8,11 +8,13 @@ const { sendInvoiceEmailSafely } = require('../lib/invoiceEmail');
 const { maskCardNumbers } = require('../lib/redact');
 const { reserveStock, releaseStock } = require('../lib/stock');
 const { normalizeTaxId, validateTaxId } = require('../lib/taxId');
+const { claimPayment, releasePayment } = require('../lib/paymentLock');
 
 // POST /payments
 // body: { card: { name, number, expiry: 'MM/YY', cvc }, taxId: string, deliveryAddress?: string }
 //
 // 1) check the card details and tax ID  -> 400 { error, fields }
+//    pay only once: a second payment while this one runs -> 409 { reason: 'payment_in_progress' }
 // 2) check the cart, stock and address  -> 400 / 409 (same answers as POST /orders)
 // 3) lower the stock (DP-41, DP-42)     -> 409 when someone else just bought the last items
 // 4) ask the mock bank                  -> 402 { error, reason } when declined (stock is given back)
@@ -33,6 +35,25 @@ async function pay(req, res) {
     return res.status(400).json({ error: 'Please check your card details', fields });
   }
 
+  // Pay only once (R18). Two tabs or a resent request must not charge the same cart
+  // twice: only one payment per customer can run at a time. The slot is always
+  // given back at the end (finally), whatever the result.
+  const claim = await claimPayment(userId);
+  if (!claim.claimed) {
+    return res.status(409).json({
+      error: 'Your payment is already being processed. Please wait for it to finish and check My Orders before trying again.',
+      reason: 'payment_in_progress',
+    });
+  }
+  try {
+    return await chargeCart(req, res, { userId, card, deliveryAddress, taxId });
+  } finally {
+    await releasePayment(userId, claim);
+  }
+}
+
+// Steps 2-7: runs only while this customer's payment slot is held.
+async function chargeCart(req, res, { userId, card, deliveryAddress, taxId }) {
   // 2) Cart, stock and address, and the total to charge
   const prepared = await prepareOrder(userId, deliveryAddress);
   if (prepared.error) return res.status(prepared.error.status).json(prepared.error.body);
