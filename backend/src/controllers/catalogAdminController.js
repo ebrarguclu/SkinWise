@@ -2,7 +2,9 @@
 // Shared client (secret key): users cannot write these tables. The role check is done
 // by requireRole('product_manager') in routes/adminProductRoutes.js.
 const supabase = require('../config/supabaseClient');
-const { cleanProduct, cleanStockChange, cleanCategory, findSameCategory } = require('../lib/productRules');
+const {
+  cleanProduct, cleanStockChange, cleanCategory, findSameCategory, MAX_STOCK,
+} = require('../lib/productRules');
 const { reserveStock, releaseStock } = require('../lib/stock');
 
 const PRODUCT_FIELDS = 'id, category_id, name, brand, model, serial_number, description, price, cost, '
@@ -136,6 +138,12 @@ async function changeStock(req, res) {
   if (error) return serverError(res, error);
   if (!product) return res.status(404).json({ error: 'Product not found' });
 
+  // The same limit as when a product is added. A typing mistake (one zero too many) is caught
+  // here instead of growing the stock until the number no longer fits in the database.
+  if (change > 0 && product.stock + change > MAX_STOCK) {
+    return res.status(409).json({ error: `Stock can be at most ${MAX_STOCK}. There are ${product.stock} now, so you can add up to ${Math.max(MAX_STOCK - product.stock, 0)}.` });
+  }
+
   const line = [{ productId: id, name: product.name, quantity: Math.abs(change) }];
   if (change > 0) {
     if (!(await releaseStock(line))) return res.status(500).json({ error: 'Internal server error' });
@@ -143,7 +151,10 @@ async function changeStock(req, res) {
     const result = await reserveStock(line);
     if (result.error) {
       if (result.error.status === 409) {
-        return res.status(409).json({ error: `Only ${result.error.body.available} in stock, cannot remove ${-change}` });
+        const { available } = result.error.body;
+        return res.status(409).json({
+          error: available > 0 ? `Only ${available} in stock, cannot remove ${-change}` : 'This product is already out of stock',
+        });
       }
       return res.status(result.error.status).json(result.error.body);
     }
