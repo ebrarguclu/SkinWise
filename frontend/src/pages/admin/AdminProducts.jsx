@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import PageHeader from '../../components/PageHeader.jsx'
 import Loader from '../../components/Loader.jsx'
 import ErrorMessage from '../../components/ErrorMessage.jsx'
@@ -6,6 +7,7 @@ import EmptyState from '../../components/EmptyState.jsx'
 import Button from '../../components/Button.jsx'
 import { useToast } from '../../context/ToastContext.jsx'
 import { formatPrice } from '../../data/products.js'
+import { isLowStock, LOW_STOCK_LIMIT, lowStockProducts } from '../../lib/stock.js'
 import {
   changeStock, createCategory, createProduct, fetchAdminCategories, fetchAdminProducts,
   removeCategory, removeProduct, updateProduct,
@@ -134,7 +136,7 @@ function StockCell({ product, onChanged }) {
 
   return (
     <div className="adm-stock">
-      <strong className={product.stock === 0 ? 'stock out' : product.stock < 5 ? 'adm-low' : ''}>{product.stock}</strong>
+      <strong className={product.stock === 0 ? 'stock out' : isLowStock(product.stock) ? 'adm-low' : ''}>{product.stock}</strong>
       <input type="number" min="1" step="1" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={`Stock change for ${product.name}`} placeholder="qty" />
       <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => apply(1)} aria-label={`Add stock to ${product.name}`}>+</button>
       <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => apply(-1)} aria-label={`Remove stock from ${product.name}`}>−</button>
@@ -211,6 +213,9 @@ export default function AdminProducts() {
   const [state, setState] = useState('loading')
   const [mode, setMode] = useState(null) // null | 'new' | product being edited
   const [query, setQuery] = useState('')
+  // The low-stock list has its own address, so the Overview page can open it
+  const [params, setParams] = useSearchParams()
+  const onlyLow = params.get('stock') === 'low'
 
   const load = async () => {
     setState('loading')
@@ -263,7 +268,8 @@ export default function AdminProducts() {
     }
   }
 
-  const shown = products.filter((p) => !query.trim() || `${p.name} ${p.brand} ${p.serialNumber}`.toLowerCase().includes(query.trim().toLowerCase()))
+  const low = lowStockProducts(products)
+  const shown = (onlyLow ? low : products).filter((p) => !query.trim() || `${p.name} ${p.brand} ${p.serialNumber}`.toLowerCase().includes(query.trim().toLowerCase()))
 
   return (
     <>
@@ -288,11 +294,22 @@ export default function AdminProducts() {
           )}
 
           <div className="row between center wrap gap-s mt">
-            <h2 style={{ margin: 0 }}>Products <small className="muted">({products.length})</small></h2>
+            <h2 style={{ margin: 0 }}>Products</h2>
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name, brand or serial…" aria-label="Search products" style={{ minWidth: 240 }} />
           </div>
 
-          {shown.length === 0 ? <EmptyState icon="📦" title="No products" text={query ? 'Try another search.' : 'Add the first product.'} /> : (
+          <div className="adm-tabs mt" role="group" aria-label="Filter by stock" style={{ marginBottom: 0 }}>
+            <Button size="sm" variant={onlyLow ? 'outline' : 'primary'} aria-pressed={!onlyLow} onClick={() => setParams({})}>All products ({products.length})</Button>
+            <Button size="sm" variant={onlyLow ? 'primary' : 'outline'} aria-pressed={onlyLow} onClick={() => setParams({ stock: 'low' })}>Low stock, {LOW_STOCK_LIMIT} or fewer ({low.length})</Button>
+          </div>
+
+          {shown.length === 0 ? (
+            <EmptyState
+              icon={onlyLow && !query ? '✅' : '📦'}
+              title={onlyLow && !query ? 'Nothing is running out' : 'No products'}
+              text={query ? 'Try another search.' : onlyLow ? `Every product has more than ${LOW_STOCK_LIMIT} left.` : 'Add the first product.'}
+            />
+          ) : (
             <div className="adl-wrap mt">
               <table className="adl-table">
                 <thead>

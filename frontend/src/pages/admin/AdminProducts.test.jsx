@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { routerFuture } from '../../test/setup.js'
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }))
 vi.mock('../../context/ToastContext.jsx', () => ({ useToast: () => toast }))
@@ -29,9 +31,9 @@ beforeEach(() => {
   ])
 })
 
-const openPage = async () => {
-  render(<AdminProducts />)
-  await screen.findByText('Niacinamide Serum')
+const openPage = async (address = '/admin/products') => {
+  render(<MemoryRouter future={routerFuture} initialEntries={[address]}><AdminProducts /></MemoryRouter>)
+  await screen.findByText('Peptide Serum')
 }
 const rowOf = (name) => screen.getByText(name).closest('tr')
 const chip = (name) => screen.getByRole('button', { name: `Delete category ${name}` }).closest('.adm-chip')
@@ -167,5 +169,65 @@ describe('add, edit and remove products (DP-74)', () => {
     await openPage()
     fireEvent.click(within(rowOf('Peptide Serum')).getByRole('button', { name: 'Remove' }))
     expect(api.removeProduct).not.toHaveBeenCalled()
+  })
+})
+
+describe('stock and the low-stock list (DP-76)', () => {
+  const names = () => screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByText(/Serum|Mask/)[0].textContent)
+
+  beforeEach(() => {
+    api.fetchAdminProducts.mockResolvedValue([
+      product({ id: 1, name: 'Niacinamide Serum', stock: 12 }),
+      product({ id: 2, name: 'Peptide Serum', stock: 5 }),
+      product({ id: 3, name: 'Retinol Serum', stock: 0 }),
+      product({ id: 4, name: 'Clay Mask', stock: 6 }),
+    ])
+  })
+
+  test('lists every product with its stock', async () => {
+    await openPage()
+    expect(names()).toEqual(['Niacinamide Serum', 'Peptide Serum', 'Retinol Serum', 'Clay Mask'])
+    expect(within(rowOf('Niacinamide Serum')).getByText('12')).toBeInTheDocument()
+  })
+
+  test('the low-stock list shows products with 5 or fewer, the emptiest first', async () => {
+    await openPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Low stock, 5 or fewer (2)' }))
+    expect(names()).toEqual(['Retinol Serum', 'Peptide Serum'])
+    fireEvent.click(screen.getByRole('button', { name: 'All products (4)' }))
+    expect(names()).toHaveLength(4)
+  })
+
+  test('the link on the Overview page opens the low-stock list directly', async () => {
+    await openPage('/admin/products?stock=low')
+    expect(names()).toEqual(['Retinol Serum', 'Peptide Serum'])
+  })
+
+  test('after a delivery the product leaves the low-stock list', async () => {
+    api.changeStock.mockResolvedValue({ id: 2, stock: 25 })
+    await openPage('/admin/products?stock=low')
+    fireEvent.change(screen.getByLabelText('Stock change for Peptide Serum'), { target: { value: '20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add stock to Peptide Serum' }))
+    await waitFor(() => expect(names()).toEqual(['Retinol Serum']))
+    expect(api.changeStock).toHaveBeenCalledWith(2, 20)
+    expect(toast.success).toHaveBeenCalledWith('Peptide Serum: stock is now 25')
+  })
+
+  test('removing more than there is shows the reason and keeps the number', async () => {
+    api.changeStock.mockRejectedValue(apiError(409, 'Only 5 in stock, cannot remove 9'))
+    await openPage()
+    fireEvent.change(screen.getByLabelText('Stock change for Peptide Serum'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Remove stock from Peptide Serum' }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Only 5 in stock, cannot remove 9'))
+    expect(api.changeStock).toHaveBeenCalledWith(2, -9)
+    expect(within(rowOf('Peptide Serum')).getByText('5')).toBeInTheDocument()
+  })
+
+  test.each(['', '0', '-3', '2.5'])('quantity "%s" is not sent', async (value) => {
+    await openPage()
+    fireEvent.change(screen.getByLabelText('Stock change for Peptide Serum'), { target: { value } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add stock to Peptide Serum' }))
+    expect(api.changeStock).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith('Enter how many pieces, e.g. 10')
   })
 })
