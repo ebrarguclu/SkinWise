@@ -40,6 +40,8 @@ export function validateCard({ name, number, expiry, cvc } = {}, now = new Date(
 // Message shown when POST /payments does not succeed.
 export function paymentErrorMessage(error) {
   if (error?.status === 402) return error.data?.reason || 'The bank declined the payment.'
+  // Pay only once: the same cart is already being paid in another tab
+  if (error?.status === 409 && error.data?.reason === 'payment_in_progress') return error.message
   if (error?.status === 409) return `${error.message} Please update your cart.`
   if (error?.status === 400) return error.message || 'Please check your details.'
   return 'The payment could not be completed. Please try again.'
