@@ -8,6 +8,7 @@ import { fetchAdminProducts } from '../../api/adminCatalog.js'
 import { fetchRefunds, fetchRevenue } from '../../api/sales.js'
 import { formatPrice } from '../../data/products.js'
 import { istanbulDay } from '../../lib/reports.js'
+import { LOW_STOCK_LIMIT, lowStockProducts } from '../../lib/stock.js'
 
 // Start page of the admin panel: the numbers each manager needs first.
 // A number that cannot be loaded shows "—" instead of breaking the page.
@@ -18,7 +19,7 @@ async function managerStats(role) {
       safe(fetchPendingReviews(), (r) => r.length).then((v) => ({ label: 'Reviews awaiting approval', value: v, icon: '💬', to: '/admin/comments' })),
       safe(fetchDeliveries('processing'), (r) => new Set(r.map((d) => d.orderId)).size).then((v) => ({ label: 'Orders to ship', value: v, icon: '🚚', to: '/admin/orders' })),
       safe(fetchDeliveries('in_transit'), (r) => new Set(r.map((d) => d.orderId)).size).then((v) => ({ label: 'Orders in transit', value: v, icon: '📍', to: '/admin/orders' })),
-      safe(fetchAdminProducts(), (r) => r.filter((p) => p.stock < 5).length).then((v) => ({ label: 'Low-stock products (< 5)', value: v, icon: '📦', to: '/admin/products' })),
+      safe(fetchAdminProducts(), (r) => lowStockProducts(r).length).then((v) => ({ label: `Low-stock products (${LOW_STOCK_LIMIT} or fewer)`, value: v, icon: '📦', to: '/admin/products?stock=low' })),
     ])
   }
   const today = istanbulDay()

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { productsPath } from '../api/products.js'
-import { stockLabel } from './stock.js'
+import { isLowStock, LOW_STOCK_LIMIT, lowStockProducts, stockLabel } from './stock.js'
 import { resultsText, SORT_OPTIONS } from './search.js'
 
 describe('productsPath', () => {
@@ -67,5 +67,22 @@ describe('stockLabel', () => {
 
   test('shows the number in stock otherwise', () => {
     expect(stockLabel(24)).toBe('24 in stock')
+  })
+})
+
+describe('low stock (DP-76)', () => {
+  test('"low" for the manager starts exactly where the store says "Only N left"', () => {
+    for (let n = 1; n <= 10; n += 1) {
+      expect([n, isLowStock(n)]).toEqual([n, stockLabel(n) === `Only ${n} left`])
+    }
+    expect(isLowStock(LOW_STOCK_LIMIT)).toBe(true)
+    expect(isLowStock(LOW_STOCK_LIMIT + 1)).toBe(false)
+    expect(isLowStock(0)).toBe(true) // sold out also needs a delivery
+  })
+
+  test('the list is sorted by stock and does not change the original list', () => {
+    const all = [{ id: 1, stock: 4 }, { id: 2, stock: 60 }, { id: 3, stock: 0 }, { id: 4, stock: 4 }]
+    expect(lowStockProducts(all).map((p) => p.id)).toEqual([3, 1, 4])
+    expect(all.map((p) => p.id)).toEqual([1, 2, 3, 4])
   })
 })
