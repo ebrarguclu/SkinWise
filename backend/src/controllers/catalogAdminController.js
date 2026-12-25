@@ -2,7 +2,7 @@
 // Shared client (secret key): users cannot write these tables. The role check is done
 // by requireRole('product_manager') in routes/adminProductRoutes.js.
 const supabase = require('../config/supabaseClient');
-const { cleanProduct, cleanStockChange, cleanCategory } = require('../lib/productRules');
+const { cleanProduct, cleanStockChange, cleanCategory, findSameCategory } = require('../lib/productRules');
 const { reserveStock, releaseStock } = require('../lib/stock');
 
 const PRODUCT_FIELDS = 'id, category_id, name, brand, model, serial_number, description, price, cost, '
@@ -165,10 +165,17 @@ async function listCategories(req, res) {
   return res.status(200).json((data || []).map((c) => ({ ...c, productCount: counts[c.id] || 0 })));
 }
 
-// POST /admin/catalog/categories  body: { name, icon?, slug? } -> 201
+// POST /admin/catalog/categories  body: { name, icon?, slug? } -> 201, or 409 when it already exists
 async function createCategory(req, res) {
   const { values, error: inputError } = cleanCategory(req.body);
   if (inputError) return res.status(400).json({ error: inputError });
+
+  const { data: existing, error: readError } = await supabase.from('categories').select('name, slug');
+  if (readError) return serverError(res, readError);
+  const same = findSameCategory(existing, values);
+  if (same) return res.status(409).json({ error: `The category “${same.name}” (${same.slug}) already exists` });
+
+  // The unique columns still protect against two managers adding it at the same moment (23505)
   const { data, error } = await supabase.from('categories').insert(values).select('id, name, slug, icon').single();
   if (error) {
     if (error.code === '23505') return res.status(409).json({ error: 'A category with this name already exists' });

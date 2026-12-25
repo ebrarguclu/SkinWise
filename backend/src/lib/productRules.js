@@ -128,26 +128,47 @@ function cleanStockChange(body) {
   return { change };
 }
 
-// "Sun Care" -> "sun-care"
+const MAX_SLUG = 50;
+
+// Letters that NFKD cannot split into a basic letter + accent. Without this the Turkish
+// "Bakımı" became "bak-m" in the address of the category page.
+const SPECIAL_LETTERS = { ı: 'i', ß: 'ss', ø: 'o', æ: 'ae', œ: 'oe', ł: 'l', đ: 'd' };
+
+// "Sun Care" -> "sun-care", "Göz Bakımı" -> "goz-bakimi"
 function slugify(text) {
   return String(text)
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[ıßøæœłđ]/g, (letter) => SPECIAL_LETTERS[letter])
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 50);
+    .slice(0, MAX_SLUG)
+    .replace(/^-+|-+$/g, '');
 }
 
 function cleanCategory(body) {
   const input = body && typeof body === 'object' ? body : {};
   if (typeof input.name !== 'string' || input.name.trim() === '') return { error: 'Category name is required' };
-  const name = input.name.trim();
+  const name = input.name.trim().replace(/\s+/g, ' ');
   if (name.length > 50) return { error: 'Category name must be at most 50 characters' };
-  const slug = typeof input.slug === 'string' && input.slug.trim() ? input.slug.trim() : slugify(name);
+
+  // The slug may be typed; when it is empty it is made from the name
+  const typed = typeof input.slug === 'string' ? input.slug.trim() : '';
+  const slug = typed || slugify(name);
+  if (!slug) return { error: 'Type a slug for this category: small letters, numbers and dashes' }; // e.g. a name in Japanese
   if (!SLUG_FORMAT.test(slug)) return { error: 'Slug may only use small letters, numbers and dashes' };
+  if (slug.length > MAX_SLUG) return { error: `Slug must be at most ${MAX_SLUG} characters` };
+
   const icon = typeof input.icon === 'string' && input.icon.trim() ? input.icon.trim().slice(0, 8) : '🧴';
   return { values: { name, slug, icon } };
+}
+
+// Two categories that customers cannot tell apart ("Serums" and "serums") are not allowed.
+// The database only stops names that are exactly the same.
+// -> the category that already uses the name or the slug, or null
+const sameText = (a, b) => String(a).trim().toLocaleLowerCase('en') === String(b).trim().toLocaleLowerCase('en');
+function findSameCategory(categories, { name, slug }) {
+  return (categories || []).find((c) => sameText(c.name, name) || c.slug === slug) || null;
 }
 
 // Sales manager (Madde 11): a new price, and a discount rate for some products.
@@ -176,6 +197,7 @@ module.exports = {
   cleanProduct,
   cleanStockChange,
   cleanCategory,
+  findSameCategory,
   cleanPrice,
   cleanDiscount,
   discountedPrice,
