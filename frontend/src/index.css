@@ -6,7 +6,7 @@
   --bg: #faf8f4;
   --surface: #ffffff;
   --text: #25302b;
-  --muted: #6f7a74;
+  --muted: #626d67; /* darker grey: 4.5:1 contrast on white, cream and the soft green (Sprint 5 accessibility) */
   --primary: #4f7a64;
   --primary-dark: #3b5e4c;
   --accent: #e9b8a6;
@@ -20,7 +20,7 @@
 html, body { margin: 0; }
 body { font-family: 'DM Sans', system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.55; }
 h1, h2, h3 { font-family: 'Fraunces', Georgia, serif; line-height: 1.2; margin: 0 0 .5rem; }
-h1 { font-size: clamp(1.7rem, 4vw, 2.6rem); } h2 { font-size: 1.5rem; } h3 { font-size: 1.1rem; }
+h1 { font-size: clamp(1.7rem, 4vw, 2.6rem); } h2 { font-size: 1.5rem; } h3, h2.h3 { font-size: 1.1rem; }
 a { color: inherit; text-decoration: none; }
 img { max-width: 100%; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 1rem 0; }
@@ -60,6 +60,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .nav-inner { display: flex; align-items: center; justify-content: space-between; height: 64px; }
 .logo { font-family: 'Fraunces', serif; font-weight: 700; font-size: 1.5rem; } .logo span { color: var(--primary); }
 .logo small { font-size: .7rem; opacity: .7; font-family: 'DM Sans'; }
+/* On the dark footer and admin menu the green "Wise" needs a lighter shade to be readable (Sprint 5) */
+.footer .logo span, .logo.light span { color: #8fbfa3; }
 .nav-links { display: flex; align-items: center; gap: 1.1rem; font-weight: 500; }
 .nav-links a:not(.btn):hover, .nav-links a.active:not(.btn) { color: var(--primary); }
 .nav-search input { width: 160px; padding: .4rem .8rem; border-radius: 999px; }
@@ -69,14 +71,15 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .footer { background: #25302b; color: #dfe6e1; margin-top: 2rem; }
 .footer .muted { color: #a9b5ae; } .footer .logo { color: #fff; }
 .footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 2rem; padding: 2.5rem 0; }
-.footer h4 { margin: 0 0 .6rem; } .footer a { display: block; color: #a9b5ae; padding: .15rem 0; } .footer a:hover { color: #fff; }
+/* Footer column titles are h2 (no skipped heading levels) but keep their small look (Sprint 5) */
+.footer h2 { margin: 0 0 .6rem; font-family: inherit; font-size: 1rem; line-height: 1.55; } .footer a { display: block; color: #a9b5ae; padding: .15rem 0; } .footer a:hover { color: #fff; }
 .footer-bottom { text-align: center; padding: 1rem; border-top: 1px solid #3a4640; font-size: .85rem; color: #a9b5ae; }
 
 /* Page header, empty state */
 .page-header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.5rem; }
 .page-header p { margin: 0; }
 .empty { text-align: center; padding: 3rem 1rem; background: var(--surface); border: 1.5px dashed var(--line); border-radius: var(--radius); }
-.empty-icon { font-size: 3rem; } .empty p { color: var(--muted); max-width: 420px; margin: 0 auto 1.2rem; }
+.empty-icon { font-size: 3rem; } .empty h2 { font-size: 1.1rem; } .empty p { color: var(--muted); max-width: 420px; margin: 0 auto 1.2rem; }
 
 /* Home page */
 .hero { display: grid; grid-template-columns: 1.3fr 1fr; gap: 2rem; align-items: center; background: linear-gradient(135deg, var(--soft), #fbeee7); border-radius: 24px; padding: clamp(1.5rem, 5vw, 3.5rem); }
@@ -155,7 +158,7 @@ p.stock-note { display: block; align-self: stretch; border-radius: 10px; padding
 .logo.light { color: #fff; }
 .admin-side nav { display: flex; flex-direction: column; gap: .3rem; flex: 1; }
 .admin-side nav a { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .65rem .8rem; border-radius: 10px; color: #c3cdc7; }
-.admin-side nav a small { width: 100%; padding-left: 1.7rem; font-size: .7rem; opacity: .6; }
+.admin-side nav a small { width: 100%; padding-left: 1.7rem; font-size: .7rem; color: #aab5af; } .admin-side nav a.active small { color: #fff; }
 .admin-side nav a:hover { background: #33403a; } .admin-side nav a.active { background: var(--primary); color: #fff; }
 .back-store { color: #a9b5ae; font-size: .9rem; }
 .admin-top { display: flex; align-items: center; gap: .8rem; padding: .9rem 1.5rem; background: #fff; border-bottom: 1px solid var(--line); }

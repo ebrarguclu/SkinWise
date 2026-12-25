@@ -5,7 +5,7 @@
 .adm-stock strong { min-width: 2.2rem; }
 .adm-stock input { width: 4.2rem; padding: .35rem .5rem; }
 .adm-stock .btn { padding: .3rem .65rem; }
-.adm-low { color: #b7791f; }
+.adm-low { color: #9a6212; } /* darker amber: readable on white (Sprint 5 accessibility) */
 .adm-chip { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .4rem .3rem .75rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
 .adm-chip button { border: 0; background: none; cursor: pointer; color: var(--muted); font-size: .85rem; }
 .adm-chip button:hover { color: var(--danger); }

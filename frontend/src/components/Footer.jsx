@@ -13,13 +13,13 @@ export default function Footer() {
           <p className="muted">Skincare shopping personalised to your skin.</p>
         </div>
         <div>
-          <h4>Shop</h4>
+          <h2>Shop</h2>
           <Link to="/products">All products</Link>
           <Link to="/wishlist">Wishlist</Link>
           <Link to="/cart">Cart</Link>
         </div>
         <div>
-          <h4>Account</h4>
+          <h2>Account</h2>
           <Link to="/profile">Profile</Link>
           <Link to="/orders">My orders</Link>
           {!user && <Link to="/login">Log in</Link>}
@@ -27,7 +27,7 @@ export default function Footer() {
         {/* Only managers and support agents see the admin link (DP-106) */}
         {isStaff(user) && (
           <div>
-            <h4>Management</h4>
+            <h2>Management</h2>
             <Link to="/admin">Admin panel</Link>
           </div>
         )}

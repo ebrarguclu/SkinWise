@@ -119,7 +119,7 @@ export default function ProductDetail() {
         {inCart > 0 && !button.full && <p className="muted">{inCart} already in your cart</p>}
         {button.full && <p className="muted"><Link to="/cart" className="link">Go to your cart</Link></p>}
         <div className="card pad mt">
-          <h3>Reviews</h3>
+          <h2 className="h3">Reviews</h2>
           <ReviewList productId={product.id} />
           <hr />
           <ReviewForm productId={product.id} />
