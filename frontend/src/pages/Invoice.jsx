@@ -56,6 +56,8 @@ export default function Invoice() {
   }
 
   const { invoiceNumber, issuedAt, seller, customer, order, items, total } = invoice
+  // A cancelled order keeps its invoice, marked so it is not used as a valid one (bug fix)
+  const cancelled = order.status === 'cancelled'
 
   return (
     <>
@@ -79,7 +81,10 @@ export default function Invoice() {
       <article className="card pad invoice-card" style={{ maxWidth: 820, margin: '0 auto' }}>
         <div className="row between wrap gap">
           <div>
-            <h1 style={{ margin: 0 }}>Invoice</h1>
+            <h1 style={{ margin: 0 }}>
+              Invoice
+              {cancelled && <span style={{ color: 'var(--danger)', fontSize: '1rem', marginLeft: '.8rem', verticalAlign: 'middle' }}>CANCELLED</span>}
+            </h1>
             <p className="muted" style={{ margin: '.3rem 0 0' }}>{invoiceNumber}</p>
           </div>
           <div style={{ textAlign: 'right' }}>
@@ -139,6 +144,11 @@ export default function Invoice() {
           </table>
         </div>
 
+        {cancelled && (
+          <p role="note" style={{ marginTop: '1.2rem', color: 'var(--danger)', fontWeight: 600 }}>
+            This order was cancelled. The amount paid was refunded to the payment card.
+          </p>
+        )}
         <p className="muted" style={{ marginTop: '1.2rem', fontSize: '.9rem' }}>Thank you for shopping with SkinWise.</p>
       </article>
     </>

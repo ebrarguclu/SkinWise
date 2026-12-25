@@ -12,6 +12,8 @@ import ReviewList from '../components/ReviewList.jsx'
 import StarDisplay from '../components/StarDisplay.jsx'
 import { ratingSummary } from '../lib/review.js'
 import { backToShopPath } from '../lib/backToShop.js'
+import { discountLabel } from '../lib/discount.js'
+import './ProductDetail.css'
 
 // Missing values (null, undefined, empty text) are shown as "—", never "undefined".
 const show = (value) => (value === null || value === undefined || value === '' ? '—' : value)
@@ -51,6 +53,7 @@ export default function ProductDetail() {
   const inCart = quantityInCart(items, product.id)
   const button = addButtonState(product, inCart)
   const { hasPrice, discounted, price, finalPrice } = priceInfo(product)
+  const discountBadge = discounted ? discountLabel(product.discount_rate) : null // DP-88
   const showImage = product.image_url && failedImage !== product.image_url
   const category = product.category_name || product.category
   const details = [
@@ -86,6 +89,7 @@ export default function ProductDetail() {
             <>
               {formatPrice(finalPrice)}{' '}
               <s className="muted" style={{ fontSize: '1rem', fontWeight: 400 }}>{formatPrice(price)}</s>
+              {discountBadge && <span className="pd-discount-badge">{discountBadge}</span>}
             </>
           ) : formatPrice(price)}
         </p>

@@ -148,7 +148,9 @@ p.stock-note { display: block; align-self: stretch; border-radius: 10px; padding
 @keyframes pop { from { opacity: 0; transform: translateY(10px); } }
 
 /* Admin panel */
-.admin { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
+/* minmax(0, 1fr): a wide table scrolls inside its own box instead of stretching the whole page (Sprint 5) */
+.admin { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; }
+.admin-main { min-width: 0; }
 .admin-side { background: #25302b; color: #dfe6e1; padding: 1.2rem; display: flex; flex-direction: column; gap: 1.5rem; }
 .logo.light { color: #fff; }
 .admin-side nav { display: flex; flex-direction: column; gap: .3rem; flex: 1; }
@@ -184,9 +186,12 @@ p.stock-note { display: block; align-self: stretch; border-radius: 10px; padding
   /* Phone: name on top, quantity and price under it, remove in the corner */
   .cart-row { grid-template-columns: 56px minmax(0, 1fr) auto; grid-template-areas: "img info remove" "img qty total"; row-gap: .6rem; }
   .cart-line-total { text-align: right; } .cart-remove { align-self: start; } .cart-row .cart-emoji { align-self: start; }
-  .admin { grid-template-columns: 1fr; }
-  .admin-side { position: fixed; inset: 0 30% 0 0; z-index: 60; transform: translateX(-100%); transition: .2s; }
-  .admin-side.open { transform: none; }
+  .admin { grid-template-columns: minmax(0, 1fr); }
+  .admin-top { padding: .8rem 1rem; }
+  .admin-content { padding: 1rem; }
+  /* Hidden (not just moved off screen) while closed: no 1px edge, and its links can't be reached with Tab (Sprint 5) */
+  .admin-side { position: fixed; inset: 0 30% 0 0; z-index: 60; transform: translateX(-100%); visibility: hidden; transition: transform .2s, visibility .2s; }
+  .admin-side.open { transform: none; visibility: visible; }
   .admin-backdrop { position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, .35); }
 }
 .admin-backdrop { display: none; }
