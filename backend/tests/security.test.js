@@ -107,6 +107,7 @@ const PROTECTED_ROUTES = [
   ['PATCH', '/admin/reviews/3'],
   ['GET', '/admin/deliveries'],
   ['PATCH', '/admin/deliveries/orders/3/status'],
+  ['POST', '/admin/sales/discounts'],
 ];
 
 const MANAGER_ROUTES = [
