@@ -9,3 +9,5 @@
 .adl-address { min-width: 14rem; overflow-wrap: anywhere; white-space: pre-wrap; }
 .adl-nowrap { white-space: nowrap; }
 .adl-hint { font-size: .75rem; }
+/* A wrapped pill button turns into an oval on narrow screens: keep its text on one line (Sprint 5) */
+.adl-table .btn { white-space: nowrap; }
