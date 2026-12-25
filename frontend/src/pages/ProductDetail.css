@@ -1,0 +1,2 @@
+/* DP-88: discount rate next to the prices on the product page */
+.pd-discount-badge { display: inline-block; margin-left: .5rem; padding: .1rem .6rem; border-radius: 999px; background: var(--danger); color: #fff; font-size: 1rem; font-weight: 700; vertical-align: middle; }
