@@ -47,18 +47,28 @@ function discountEmail({ name, product, rate, oldPrice, newPrice }) {
   return { subject, text, html };
 }
 
-function refundEmail({ name, product, quantity, amount, orderId }) {
-  const subject = `Your SkinWise refund of ${money(amount)} was approved`;
+// Refund email (requirement 16 and cancelling in 14). kind 'return' = an approved return,
+// kind 'cancel' = a cancelled order. cardLast4 is set when the mock bank paid the money back.
+function refundEmail({ name, product, quantity, amount, orderId, kind = 'return', cardLast4 = null }) {
+  const subject = kind === 'cancel'
+    ? `Your SkinWise order #${orderId} was cancelled: ${money(amount)} refunded`
+    : `Your SkinWise refund of ${money(amount)} was approved`;
   const hi = name ? `Hi ${name},` : 'Hi,';
+  const where = cardLast4 ? `the card ending in ${cardLast4}` : 'the card you paid with';
+  const first = kind === 'cancel'
+    ? `Your order #${orderId} was cancelled.`
+    : `We received the ${quantity} x "${product}" you returned from order #${orderId}.`;
+  const firstHtml = kind === 'cancel'
+    ? `Your order #${orderId} was cancelled.`
+    : `We received the ${quantity} x <strong>${escapeHtml(product)}</strong> you returned from order #${orderId}.`;
   const text = [
     hi, '',
-    `We received the ${quantity} x "${product}" you returned from order #${orderId}.`,
-    `Your refund of ${money(amount)} was approved and sent back to the card you paid with.`, '',
+    first,
+    `Your refund of ${money(amount)} was approved and sent back to ${where}.`, '',
     'SkinWise',
   ].join('\n');
-  const html = `<p>${escapeHtml(hi)}</p><p>We received the ${quantity} x <strong>${escapeHtml(product)}</strong> `
-    + `you returned from order #${orderId}.</p><p>Your refund of <strong>${money(amount)}</strong> was approved `
-    + 'and sent back to the card you paid with.</p><p>SkinWise</p>';
+  const html = `<p>${escapeHtml(hi)}</p><p>${firstHtml}</p><p>Your refund of <strong>${money(amount)}</strong> was approved `
+    + `and sent back to ${escapeHtml(where)}.</p><p>SkinWise</p>`;
   return { subject, text, html };
 }
 
@@ -80,4 +90,15 @@ async function notifyRefund({ userId, name, ...details }) {
   return sendSafely({ to: emails[userId], ...refundEmail({ ...details, name }) });
 }
 
-module.exports = { emailsOf, discountEmail, refundEmail, notifyDiscount, notifyRefund };
+// Sent by the mock bank refund (lib/cardRefund.js). Reads the customer's name if it
+// was not given, so the cancel email can greet them too.
+async function notifyCardRefund({ userId, name, ...details }) {
+  let customerName = name;
+  if (!customerName) {
+    const { data } = await supabase.from('profiles').select('full_name').eq('id', userId).maybeSingle();
+    customerName = data && data.full_name ? data.full_name : null;
+  }
+  return notifyRefund({ userId, name: customerName, ...details });
+}
+
+module.exports = { emailsOf, discountEmail, refundEmail, notifyDiscount, notifyRefund, notifyCardRefund };
