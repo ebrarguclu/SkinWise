@@ -8,7 +8,9 @@ async function getAllCategories(req, res) {
     .order('id');
 
   if (error) {
-    return res.status(500).json({ error: error.message }); // veritabanina ulasilamadi
+    // veritabanina ulasilamadi: the details go to the server log, not to the visitor
+    console.error('Category error:', error.message);
+    return res.status(500).json({ error: 'Internal server error' });
   }
   return res.status(200).json(data ?? []);                 // kategori yoksa bos liste
 }

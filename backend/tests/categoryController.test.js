@@ -66,12 +66,15 @@ test('GET /categories returns an empty list when the database sends null', async
   expect(res.json).toHaveBeenCalledWith([]);
 });
 
-test('GET /categories returns 500 with the error message when the database fails', async () => {
+test('GET /categories returns 500 with a general message when the database fails', async () => {
+  const log = jest.spyOn(console, 'error').mockImplementation(() => {});
   mockCategoriesQuery({ data: null, error: { message: 'DB down' } });
 
   const res = mockRes();
   await getAllCategories({}, res);
 
   expect(res.status).toHaveBeenCalledWith(500);
-  expect(res.json).toHaveBeenCalledWith({ error: 'DB down' });
+  expect(res.json).toHaveBeenCalledWith({ error: 'Internal server error' });
+  expect(log).toHaveBeenCalledWith('Category error:', 'DB down'); // the real reason is only logged
+  log.mockRestore();
 });
