@@ -1,5 +1,5 @@
 /* Shared styles for the manager screens added for Madde 11, 12 and 16 */
-.adm-form { display: flex; flex-direction: column; gap: .9rem; margin-bottom: 1rem; }
+.adm-form { display: flex; flex-direction: column; gap: .9rem; margin-bottom: 1rem; scroll-margin-top: 1rem; }
 .adm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
 .adm-stock { display: flex; align-items: center; gap: .35rem; }
 .adm-stock strong { min-width: 2.2rem; }

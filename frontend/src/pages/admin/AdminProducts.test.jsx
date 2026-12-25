@@ -89,3 +89,83 @@ describe('categories (DP-75)', () => {
     expect(api.updateProduct).toHaveBeenCalledWith(1, expect.objectContaining({ categoryId: 2 }))
   })
 })
+
+describe('add, edit and remove products (DP-74)', () => {
+  // jsdom has no scrolling, so the test only checks what the page asks for
+  const scrolled = []
+  beforeEach(() => {
+    scrolled.length = 0
+    Element.prototype.scrollIntoView = function scrollIntoView() { scrolled.push(this.id || this.tagName) }
+  })
+
+  const fill = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+
+  test('a new product is sent with every required field; an empty cost is sent as null', async () => {
+    api.createProduct.mockResolvedValue(product({ id: 9, name: 'Clay Mask', categoryId: 2, category: 'Masks' }))
+    await openPage()
+    fireEvent.click(screen.getByRole('button', { name: '+ Add product' }))
+    fill('Name', 'Clay Mask'); fill('Brand', 'PureLab'); fill('Category', '2'); fill('Model', '75 ml')
+    fill('Serial number', 'S-9'); fill('Distributor', 'PureLab Inc.'); fill('Price ($)', '12.5'); fill('Stock', '4')
+    fill('Labels, comma separated', 'Vegan, , Hydrating'); fill('Description', 'Clay mask.')
+    fireEvent.click(screen.getByRole('button', { name: 'Add product' }))
+
+    await waitFor(() => expect(api.createProduct).toHaveBeenCalledWith(expect.objectContaining({
+      name: 'Clay Mask', brand: 'PureLab', categoryId: 2, model: '75 ml', serialNumber: 'S-9', distributor: 'PureLab Inc.',
+      price: 12.5, stock: 4, cost: null, badges: ['Vegan', 'Hydrating'], description: 'Clay mask.',
+      warrantyStatus: expect.any(String),
+    })))
+    expect(await screen.findByText('Clay Mask')).toBeInTheDocument()
+    expect(chip('Masks')).toHaveTextContent('(1)')
+    expect(screen.queryByRole('form')).toBeNull()
+  })
+
+  test('Edit brings the form into view, and closing it goes back to the product row', async () => {
+    await openPage()
+    fireEvent.click(within(rowOf('Peptide Serum')).getByRole('button', { name: 'Edit' }))
+    expect(screen.getByRole('form', { name: 'Edit Peptide Serum' })).toBeInTheDocument()
+    expect(scrolled).toEqual(['FORM'])
+    expect(screen.getByLabelText('Name')).toHaveFocus()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(scrolled).toEqual(['FORM', 'product-row-2']))
+  })
+
+  test('an edit never sends the price or the stock', async () => {
+    api.updateProduct.mockResolvedValue(product({ name: 'New name' }))
+    await openPage()
+    fireEvent.click(within(rowOf('Niacinamide Serum')).getByRole('button', { name: 'Edit' }))
+    expect(screen.queryByLabelText('Price ($)')).toBeNull()
+    fill('Name', 'New name')
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await screen.findByText('New name')
+    expect(api.updateProduct.mock.calls[0][1]).not.toHaveProperty('price')
+    expect(api.updateProduct.mock.calls[0][1]).not.toHaveProperty('stock')
+  })
+
+  test('when saving fails the form stays open with the reason', async () => {
+    api.updateProduct.mockRejectedValue(apiError(409, 'This serial number is already used by “Peptide Serum” (#2)'))
+    await openPage()
+    fireEvent.click(within(rowOf('Niacinamide Serum')).getByRole('button', { name: 'Edit' }))
+    fill('Serial number', 'S-2')
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('already used by “Peptide Serum” (#2)')
+    expect(screen.getByLabelText('Serial number')).toHaveValue('S-2')
+  })
+
+  test('removing the product that is being edited closes its form', async () => {
+    api.removeProduct.mockResolvedValue(null)
+    await openPage()
+    fireEvent.click(within(rowOf('Peptide Serum')).getByRole('button', { name: 'Edit' }))
+    fireEvent.click(within(rowOf('Peptide Serum')).getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(screen.queryByText('Peptide Serum')).toBeNull())
+    expect(screen.queryByRole('form')).toBeNull()
+    expect(chip('Serums')).toHaveTextContent('(1)')
+  })
+
+  test('nothing is removed when the manager does not confirm', async () => {
+    window.confirm = vi.fn(() => false)
+    await openPage()
+    fireEvent.click(within(rowOf('Peptide Serum')).getByRole('button', { name: 'Remove' }))
+    expect(api.removeProduct).not.toHaveBeenCalled()
+  })
+})

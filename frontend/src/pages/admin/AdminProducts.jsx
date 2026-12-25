@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import PageHeader from '../../components/PageHeader.jsx'
 import Loader from '../../components/Loader.jsx'
 import ErrorMessage from '../../components/ErrorMessage.jsx'
@@ -51,7 +51,15 @@ function ProductForm({ categories, initial, editing, onSave, onCancel }) {
   const [form, setForm] = useState(initial)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const formRef = useRef(null)
   const on = (key) => (e) => setForm({ ...form, [key]: e.target.value })
+
+  // The form is above the list. When Edit is clicked far down the list, show the form:
+  // before, it opened off the screen and it looked as if the button did nothing.
+  useEffect(() => {
+    formRef.current?.scrollIntoView?.({ block: 'start' })
+    formRef.current?.querySelector('input')?.focus({ preventScroll: true })
+  }, [])
 
   const submit = async (e) => {
     e.preventDefault()
@@ -70,7 +78,7 @@ function ProductForm({ categories, initial, editing, onSave, onCancel }) {
   )
 
   return (
-    <form className="card pad adm-form" onSubmit={submit}>
+    <form ref={formRef} className="card pad adm-form" onSubmit={submit} aria-label={editing ? `Edit ${initial.name}` : 'Add a product'}>
       <h3 style={{ margin: 0 }}>{editing ? `Edit “${initial.name}”` : 'Add a product'}</h3>
       <div className="adm-grid">
         {field('name', 'Name', { required: true, maxLength: 200 })}
@@ -217,6 +225,13 @@ export default function AdminProducts() {
   }
   useEffect(() => { load() }, [])
 
+  // Closes the form and goes back to the row that was being edited
+  const closeForm = () => {
+    const id = mode?.id
+    setMode(null)
+    if (id) setTimeout(() => document.getElementById(`product-row-${id}`)?.scrollIntoView?.({ block: 'center' }))
+  }
+
   const save = async (body) => {
     if (mode === 'new') {
       const created = await createProduct(body)
@@ -232,7 +247,7 @@ export default function AdminProducts() {
       }
       toast.success('Product saved')
     }
-    setMode(null)
+    closeForm()
   }
 
   const remove = async (p) => {
@@ -241,6 +256,7 @@ export default function AdminProducts() {
       await removeProduct(p.id)
       setProducts((list) => list.filter((x) => x.id !== p.id))
       setCategories(countProduct(p.categoryId, -1))
+      setMode((m) => (m?.id === p.id ? null : m)) // its edit form cannot be saved any more
       toast.info(`“${p.name}” removed`)
     } catch (err) {
       toast.error(err.status ? err.message : 'The product could not be removed')
@@ -267,7 +283,7 @@ export default function AdminProducts() {
               initial={mode === 'new' ? EMPTY : fromProduct(mode)}
               editing={mode !== 'new'}
               onSave={save}
-              onCancel={() => setMode(null)}
+              onCancel={closeForm}
             />
           )}
 
@@ -287,7 +303,7 @@ export default function AdminProducts() {
                 </thead>
                 <tbody>
                   {shown.map((p) => (
-                    <tr key={p.id}>
+                    <tr key={p.id} id={`product-row-${p.id}`}>
                       <td>#{p.id}</td>
                       <td><span aria-hidden="true">{p.emoji}</span> <strong>{p.name}</strong><small className="muted block">{p.brand} · {p.distributor}</small></td>
                       <td>{p.category}</td>
