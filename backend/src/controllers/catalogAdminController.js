@@ -14,9 +14,10 @@ function serverError(res, error) {
   return res.status(500).json({ error: 'Internal server error' });
 }
 
+// isSafeInteger: a very long number does not fit in the id column; it is "not found", not a server error
 const toId = (value) => {
   const id = Number(value);
-  return Number.isInteger(id) && id > 0 ? id : null;
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
 };
 
 function toProduct(row) {
@@ -45,9 +46,23 @@ function toProduct(row) {
   };
 }
 
+// The serial number is the only text that must be unique. The answer names the product that
+// already uses it. A removed product is not in the manager's list any more but keeps its
+// serial number (old orders need it), so without this the manager could not find the reason.
+async function serialNumberTaken(res, serialNumber) {
+  const { data: other, error } = await supabase
+    .from('products').select('id, name, is_active').eq('serial_number', serialNumber).maybeSingle();
+  if (error || !other) return res.status(409).json({ error: 'This serial number is already used' });
+  return res.status(409).json({
+    error: other.is_active
+      ? `This serial number is already used by “${other.name}” (#${other.id})`
+      : `This serial number belongs to “${other.name}” (#${other.id}), which was removed from the store. Use a different one.`,
+  });
+}
+
 // Postgres error codes turned into answers for the manager
-function dbProblem(res, error) {
-  if (error.code === '23505') return res.status(409).json({ error: 'This serial number or name is already used' });
+function dbProblem(res, error, values) {
+  if (error.code === '23505') return serialNumberTaken(res, values.serial_number);
   if (error.code === '23503') return res.status(400).json({ error: 'This category does not exist' });
   return serverError(res, error);
 }
@@ -69,7 +84,7 @@ async function createProduct(req, res) {
   if (inputError) return res.status(400).json({ error: inputError });
 
   const { data, error } = await supabase.from('products').insert(values).select(PRODUCT_FIELDS).single();
-  if (error) return dbProblem(res, error);
+  if (error) return dbProblem(res, error, values);
   return res.status(201).json(toProduct(data));
 }
 
@@ -82,7 +97,7 @@ async function updateProduct(req, res) {
 
   const { data, error } = await supabase.from('products').update(values)
     .eq('id', id).eq('is_active', true).select(PRODUCT_FIELDS).maybeSingle();
-  if (error) return dbProblem(res, error);
+  if (error) return dbProblem(res, error, values);
   if (!data) return res.status(404).json({ error: 'Product not found' });
   return res.status(200).json(toProduct(data));
 }

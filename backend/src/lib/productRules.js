@@ -102,7 +102,7 @@ function cleanProduct(body, { partial = false } = {}) {
       || !input.badges.every((b) => typeof b === 'string' && b.trim() !== '' && b.trim().length <= 30)) {
       return { error: `Badges must be a list of at most ${MAX_BADGES} short labels` };
     }
-    values.badges = input.badges.map((b) => b.trim());
+    values.badges = [...new Set(input.badges.map((b) => b.trim()))]; // the same label twice is shown once
   }
   if (has('emoji')) {
     if (typeof input.emoji !== 'string' || input.emoji.trim() === '' || input.emoji.length > 8) return { error: 'Emoji must be one emoji' };
