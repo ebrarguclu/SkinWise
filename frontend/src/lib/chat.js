@@ -38,6 +38,16 @@ export function mergeMessages(list, incoming) {
 
 export const lastMessageId = (list) => (list.length ? list[list.length - 1].id : 0)
 
+// While the chat window is closed, how often it checks for new agent messages (for the badge).
+export const CLOSED_POLL_MS = 10000
+
+// Agent messages the customer has not seen yet: sent after the last message she saw.
+export const countUnread = (list, seenId = 0) =>
+  list.filter((m) => m.senderRole === 'agent' && m.id > seenId).length
+
+// "9+" so the badge stays small
+export const unreadLabel = (count) => (count > 9 ? '9+' : String(count))
+
 // A random id that lets a guest come back to her chat after a page refresh.
 export function getGuestToken(storage = window.localStorage) {
   const key = 'sw_chat_guest'
