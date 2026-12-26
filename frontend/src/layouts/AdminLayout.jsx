@@ -38,7 +38,7 @@ export default function AdminLayout() {
           <button className="burger" onClick={() => setOpen(!open)} aria-label="Menu">☰</button>
           <span className="muted">Admin Panel</span>
         </div>
-        <div className="admin-content"><Outlet /></div>
+        <main className="admin-content"><Outlet /></main>
       </div>
     </div>
   )

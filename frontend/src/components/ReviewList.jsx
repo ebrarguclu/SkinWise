@@ -18,7 +18,7 @@ export default function ReviewList({ productId }) {
 
   return (
     <section aria-label="Customer comments">
-      <h4 style={{ margin: '0 0 .6rem' }}>Customer comments</h4>
+      <h3 style={{ margin: '0 0 .6rem', fontFamily: 'inherit', fontSize: '1rem' }}>Customer comments</h3>
       {state.status === 'loading' && <p className="muted">Loading comments…</p>}
       {state.status === 'failed' && <p className="sw-review-error" role="alert">Comments could not be loaded.</p>}
       {state.status === 'ready' && state.reviews.length === 0 && (
