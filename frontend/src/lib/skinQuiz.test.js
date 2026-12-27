@@ -1,7 +1,7 @@
 // Skin quiz scoring and storage (Sprint 5)
 import { describe, expect, test } from 'vitest'
 import {
-  QUESTIONS, SKIN_PROFILE_KEY, clearSkinProfile, isComplete, loadSkinProfile, saveSkinProfile, skinLabel, skinProfile, suitsSkin,
+  QUESTIONS, SKIN_PROFILE_KEY, clearSkinProfile, isComplete, loadSkinProfile, pickForSkin, saveSkinProfile, skinLabel, skinProfile, suitsSkin,
 } from './skinQuiz.js'
 
 // A tiny in-memory stand-in for window.localStorage
@@ -109,5 +109,24 @@ describe('saving the result in the browser', () => {
     expect(loadSkinProfile(blocked)).toBeNull()
     expect(() => saveSkinProfile({ type: 'Dry', sensitive: false }, blocked)).not.toThrow()
     expect(() => clearSkinProfile(blocked)).not.toThrow()
+  })
+})
+
+describe('pickForSkin (home page "Picked for your skin")', () => {
+  const dry = { type: 'Dry', sensitive: false }
+  const list = [
+    { id: 1, skin: 'Oily', stock: 5, rating: 5 },
+    { id: 2, skin: 'Dry', stock: 0, rating: 5 },
+    { id: 3, skin: 'All', stock: 4, rating: 3 },
+    { id: 4, skin: 'Dry', stock: 9, rating: 4 },
+  ]
+
+  test('only products for her skin, in-stock and better rated first', () => {
+    expect(pickForSkin(list, dry).map((p) => p.id)).toEqual([4, 3, 2])
+  })
+
+  test('keeps to the count and is empty without a quiz result', () => {
+    expect(pickForSkin(list, dry, 1).map((p) => p.id)).toEqual([4])
+    expect(pickForSkin(list, null)).toEqual([])
   })
 })

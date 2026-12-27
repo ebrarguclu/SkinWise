@@ -81,3 +81,32 @@ describe('pickFeatured', () => {
     expect(list.map((p) => p.id)).toEqual([1, 2])
   })
 })
+
+describe('Home page and the skin quiz (Sprint 5)', () => {
+  const skinProduct = (id, skin) => ({ id, name: `Skin ${id}`, skin, rating: 4, stock: 5 })
+  beforeEach(() => localStorage.clear())
+
+  test('before the quiz, both quiz buttons open the quiz page', () => {
+    renderHome()
+    const links = screen.getAllByRole('link', { name: 'Take the skin quiz' })
+    expect(links).toHaveLength(2)
+    links.forEach((l) => expect(l).toHaveAttribute('href', '/quiz'))
+  })
+
+  test('after the quiz, shows her skin type and products picked for it', () => {
+    localStorage.setItem('sw_skin_profile', JSON.stringify({ type: 'Oily', sensitive: false, concern: 'acne' }))
+    useProducts.mockReturnValue({ products: [skinProduct(1, 'Oily'), skinProduct(2, 'Dry'), skinProduct(3, 'All')], loading: false, error: null })
+    renderHome()
+    expect(screen.getByRole('link', { name: 'Retake the skin quiz' })).toHaveAttribute('href', '/quiz')
+    const picked = screen.getByRole('region', { name: 'Picked for your skin' })
+    expect(within(picked).getAllByTestId('product').map((n) => n.textContent)).toEqual(['Skin 1', 'Skin 3'])
+    expect(within(picked).getByRole('link', { name: /See all for my skin/ })).toHaveAttribute('href', '/products?forme=1')
+  })
+
+  test('says so when no product matches her skin yet', () => {
+    localStorage.setItem('sw_skin_profile', JSON.stringify({ type: 'Dry', sensitive: false, concern: 'dryness' }))
+    useProducts.mockReturnValue({ products: [skinProduct(1, 'Oily')], loading: false, error: null })
+    renderHome()
+    expect(screen.getByText('No matching products yet')).toBeInTheDocument()
+  })
+})

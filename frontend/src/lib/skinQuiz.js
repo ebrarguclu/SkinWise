@@ -69,6 +69,17 @@ export function suitsSkin(product, profile) {
   return skin === type || (type === 'combination' && skin === 'normal')
 }
 
+// The URL flag for "Only for my skin" on the shop page: /products?forme=1
+export const FOR_ME_PARAM = 'forme'
+
+// Up to `count` products that suit her skin, in-stock ones first (home page "Picked for your skin").
+export function pickForSkin(products, profile, count = 4) {
+  return products
+    .filter((p) => suitsSkin(p, profile))
+    .sort((a, b) => (b.stock > 0) - (a.stock > 0) || (b.rating || 0) - (a.rating || 0))
+    .slice(0, count)
+}
+
 // Reads the saved result; anything broken or unknown counts as "no quiz taken".
 export function loadSkinProfile(storage = window.localStorage) {
   try {

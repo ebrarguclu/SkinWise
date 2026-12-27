@@ -52,6 +52,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .pad { padding: 1.2rem; }
 .tag { display: inline-block; background: var(--soft); color: var(--primary-dark); font-size: .75rem; font-weight: 600; padding: .15rem .6rem; border-radius: 999px; font-style: normal; }
+/* "For your skin" badge from the skin quiz (Sprint 5); white on primary green is 4.9:1 */
+.tag-skin { background: var(--primary); color: #fff; }
 .tag-out { position: absolute; top: .6rem; left: .6rem; background: var(--danger); color: #fff; }
 .badge { background: var(--accent); color: var(--text); border-radius: 999px; padding: 0 .45rem; font-size: .75rem; }
 

@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { routerFuture } from '../test/setup.js'
@@ -51,5 +51,22 @@ describe('ProductCard (Safiye: DP-64, DP-65, DP-68)', () => {
     renderCard(product(), '/products?category=serum&q=vitamin')
     fireEvent.click(screen.getByText('Vitamin C 15% Serum', { selector: '.product-name' }))
     expect(screen.getByTestId('state').textContent).toBe(JSON.stringify({ backTo: '/products?category=serum&q=vitamin' }))
+  })
+})
+
+describe('ProductCard "For your skin" badge (skin quiz, Sprint 5)', () => {
+  beforeEach(() => localStorage.clear())
+
+  test('shows the badge when the product suits the saved quiz result', () => {
+    localStorage.setItem('sw_skin_profile', JSON.stringify({ type: 'Dry', sensitive: false, concern: 'dryness' }))
+    renderCard(product({ skin: 'Dry' }))
+    expect(screen.getByText('For your skin')).toBeInTheDocument()
+  })
+
+  test('no badge for another skin type or before the quiz', () => {
+    localStorage.setItem('sw_skin_profile', JSON.stringify({ type: 'Oily', sensitive: false, concern: 'acne' }))
+    renderCard(product({ skin: 'Dry' }))
+    expect(screen.queryByText('For your skin')).toBeNull()
+    localStorage.clear()
   })
 })
