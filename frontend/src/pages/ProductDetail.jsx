@@ -14,6 +14,8 @@ import { ratingSummary } from '../lib/review.js'
 import { backToShopPath } from '../lib/backToShop.js'
 import { discountLabel } from '../lib/discount.js'
 import './ProductDetail.css'
+import { suitsSkin } from '../lib/skinQuiz.js'
+import { useSkinProfile } from '../hooks/useSkinProfile.js'
 
 // Missing values (null, undefined, empty text) are shown as "—", never "undefined".
 const show = (value) => (value === null || value === undefined || value === '' ? '—' : value)
@@ -32,6 +34,7 @@ function priceInfo(product) {
 export default function ProductDetail() {
   const { id } = useParams()
   const location = useLocation() // DP-68: remembers the list the customer came from
+  const skin = useSkinProfile() // skin quiz result (Sprint 5)
   const [{ product, loading, error }, setState] = useState({ product: null, loading: true, error: null })
   const [failedImage, setFailedImage] = useState(null) // image_url that could not be loaded
   const { add, items } = useCart()
@@ -82,7 +85,10 @@ export default function ProductDetail() {
           <span>{ratingSummary(product.rating, product.review_count)}</span>
           {product.skin && <span>· Suitable for {product.skin.toLowerCase()} skin</span>}
         </p>
-        <div className="row gap-s wrap">{(product.badges ?? []).map((b) => <span key={b} className="tag">{b}</span>)}</div>
+        <div className="row gap-s wrap">
+          {suitsSkin(product, skin) && <span className="tag tag-skin">For your skin</span>}
+          {(product.badges ?? []).map((b) => <span key={b} className="tag">{b}</span>)}
+        </div>
         <p>{show(product.description)}</p>
         <p className="price">
           {!hasPrice ? '—' : discounted ? (

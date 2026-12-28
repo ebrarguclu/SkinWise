@@ -5,6 +5,8 @@ import { resultsText, SORT_OPTIONS } from '../lib/search.js'
 import ProductCard from '../components/ProductCard.jsx'
 import PageHeader from '../components/PageHeader.jsx'
 import EmptyState from '../components/EmptyState.jsx'
+import { FOR_ME_PARAM, skinLabel, suitsSkin } from '../lib/skinQuiz.js'
+import { useSkinProfile } from '../hooks/useSkinProfile.js'
 import './Products.css'
 
 // Product list and search results page (Jira: Safiye, Catalog & Search).
@@ -20,8 +22,12 @@ export default function Products() {
   const q = (params.get('q') || '').trim()
   const category = params.get('category') || ''
   const sort = params.get('sort') || ''
+  // "Only for my skin" (Sprint 5): /products?forme=1, filtered here with the skin quiz result
+  const skin = useSkinProfile()
+  const forMe = Boolean(skin) && params.get(FOR_ME_PARAM) === '1'
 
-  const { products, loading, error } = useProducts(category, { q, sort })
+  const { products: loaded, loading, error } = useProducts(category, { q, sort })
+  const products = forMe ? loaded.filter((p) => suitsSkin(p, skin)) : loaded
   const { categories, loading: categoriesLoading } = useCategories()
   const current = categories.find((c) => c.slug === category)
   // A category in the link that does not exist (old or mistyped link)
@@ -35,16 +41,31 @@ export default function Products() {
 
   const title = q ? 'Search results' : current ? current.name : unknownCategory ? 'Category not found' : 'Shop'
   const subtitle = loading || error ? '' : resultsText(products.length, q, current?.name)
+  const params2 = new URLSearchParams(params); params2.delete(FOR_ME_PARAM)
+  const withoutForMe = `/products${params2.toString() ? `?${params2}` : ''}`
 
   return (
     <>
       <PageHeader title={title} subtitle={subtitle}>
         <div className="list-tools">
+          {skin && (
+            <button
+              type="button"
+              className={`cat-chip${forMe ? ' active' : ''}`}
+              aria-pressed={forMe}
+              onClick={() => set(FOR_ME_PARAM, forMe ? '' : '1')}
+            >
+              Only for my skin ({skinLabel(skin).toLowerCase()})
+            </button>
+          )}
           <select value={sort} onChange={(e) => set('sort', e.target.value)} aria-label="Sort">
             {SORT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </div>
       </PageHeader>
+
+      {/* Screen readers hear how many products are left when the skin filter changes */}
+      <p className="sr-only" role="status">{forMe && !loading && !error ? `${products.length} products for your skin` : ''}</p>
 
       {q && (
         <p className="search-note">
@@ -79,6 +100,14 @@ export default function Products() {
         <p className="muted">Loading products…</p>
       ) : error ? (
         <EmptyState icon="⚠️" title="Products could not be loaded" text={error.status === 400 ? error.message : 'Please try again later.'} actionLabel="Show all products" actionTo="/products" />
+      ) : products.length === 0 && forMe && loaded.length > 0 ? (
+        <EmptyState
+          icon="🔍"
+          title="No products for your skin here"
+          text="None of these products is marked for your skin type. Turn off the filter to see them all."
+          actionLabel="Show all of them"
+          actionTo={withoutForMe}
+        />
       ) : products.length === 0 ? (
         <EmptyState
           icon="🔍"

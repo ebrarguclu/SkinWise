@@ -119,3 +119,6 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Skin quiz result under the hero title (Sprint 5) */
+.hero .hero-skin { margin: 0 0 1rem; font-size: 1rem; }

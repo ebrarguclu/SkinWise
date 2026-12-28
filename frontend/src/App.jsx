@@ -14,6 +14,7 @@ import Orders from './pages/Orders.jsx'
 import Invoice from './pages/Invoice.jsx'
 import OrderConfirmation from './pages/OrderConfirmation.jsx'
 import Wishlist from './pages/Wishlist.jsx'
+import SkinQuiz from './pages/SkinQuiz.jsx'
 import NotFound from './pages/NotFound.jsx'
 import AdminDashboard from './pages/admin/AdminDashboard.jsx'
 import AdminProducts from './pages/admin/AdminProducts.jsx'
@@ -47,6 +48,7 @@ export default function App() {
         <Route path="/orders/:id/confirmation" element={<RequireAuth><OrderConfirmation /></RequireAuth>} />
         <Route path="/orders/:id/invoice" element={<RequireAuth><Invoice /></RequireAuth>} />
         <Route path="/wishlist" element={<RequireAuth><Wishlist /></RequireAuth>} />
+        <Route path="/quiz" element={<SkinQuiz />} />
         <Route path="*" element={<NotFound />} />
       </Route>
 

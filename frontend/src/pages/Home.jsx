@@ -6,6 +6,8 @@ import Button from '../components/Button.jsx'
 import Loader from '../components/Loader.jsx'
 import ErrorMessage from '../components/ErrorMessage.jsx'
 import EmptyState from '../components/EmptyState.jsx'
+import { FOR_ME_PARAM, pickForSkin, skinLabel } from '../lib/skinQuiz.js'
+import { useSkinProfile } from '../hooks/useSkinProfile.js'
 
 const FEATURED_COUNT = 4
 
@@ -22,6 +24,8 @@ export default function Home() {
   const { products, loading, error } = useProducts()
   const categories = useCategories()
   const featured = pickFeatured(products)
+  const skin = useSkinProfile() // skin quiz result, saved in this browser
+  const picked = pickForSkin(products, skin)
 
   return (
     <>
@@ -30,8 +34,9 @@ export default function Home() {
           <span className="tag">Shopping made for your skin</span>
           <h1>Find the right product <em>without guessing.</em></h1>
           <p>Take a short skin quiz and SkinWise will mark every product for your skin type, sensitivity and concerns.</p>
+          {skin && <p className="hero-skin">Your skin: <strong>{skinLabel(skin)}</strong></p>}
           <div className="row gap wrap">
-            <Button to="/register">Take the skin quiz</Button>
+            <Button to="/quiz">{skin ? 'Retake the skin quiz' : 'Take the skin quiz'}</Button>
             <Button to="/products" variant="outline">Explore products</Button>
           </div>
         </div>
@@ -77,17 +82,35 @@ export default function Home() {
         )}
       </section>
 
-      <section className="section picked">
-        <h2>Picked for you</h2>
-        <p>Log in and finish your skin quiz to see personal recommendations here.</p>
-        <Button to="/login">Log in</Button>
-      </section>
+      {skin ? (
+        <section className="section" aria-labelledby="home-picked">
+          <div className="row between center wrap gap-s">
+            <h2 id="home-picked">Picked for your skin</h2>
+            <Link to={`/products?${FOR_ME_PARAM}=1`} className="link">See all for my skin →</Link>
+          </div>
+          <p className="muted">Products for {skinLabel(skin).toLowerCase()} skin.</p>
+          {!loading && !error && picked.length === 0 && (
+            <EmptyState icon="🔍" title="No matching products yet" text="New products for your skin will appear here." />
+          )}
+          {picked.length > 0 && (
+            <div className="grid">
+              {picked.map((p) => <ProductCard key={p.id} product={p} />)}
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="section picked">
+          <h2>Picked for you</h2>
+          <p>Answer three quick questions and we will show the products that suit your skin.</p>
+          <Button to="/quiz">Take the skin quiz</Button>
+        </section>
+      )}
 
       <section className="section">
         <div className="features">
-          <div className="card pad"><h3>🎯 Personal badges</h3><p>Labels like "suits your skin" or "caution for sensitive skin".</p></div>
-          <div className="card pad"><h3>🔎 Smart filters</h3><p>Filter by skin type, concern, ingredient, vegan and fragrance-free.</p></div>
-          <div className="card pad"><h3>⭐ Reviews by skin type</h3><p>Read reviews only from people with your skin type.</p></div>
+          <div className="card pad"><h3>🎯 Personal badges</h3><p>Products that suit your skin are marked "For your skin" across the store.</p></div>
+          <div className="card pad"><h3>🔎 Skin filter</h3><p>Show only the products for your skin with one click in the shop.</p></div>
+          <div className="card pad"><h3>⭐ Real reviews</h3><p>Ratings and approved comments from customers who bought the product.</p></div>
         </div>
       </section>
     </>

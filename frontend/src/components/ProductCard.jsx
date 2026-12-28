@@ -8,6 +8,8 @@ import { stockLabel } from '../lib/stock.js'
 import { cardRating } from '../lib/review.js'
 import { priceInfo } from '../lib/price.js'
 import { shopLinkState } from '../lib/backToShop.js'
+import { suitsSkin } from '../lib/skinQuiz.js'
+import { useSkinProfile } from '../hooks/useSkinProfile.js'
 
 export default function ProductCard({ product }) {
   const { add, items } = useCart()
@@ -17,6 +19,7 @@ export default function ProductCard({ product }) {
   const { price, finalPrice, discounted } = priceInfo(product) // DP-64: show the price the customer pays
   const linkState = shopLinkState(location) // DP-68: "Back to shop" returns to this list
   const soldOut = product.stock === 0
+  const forYou = suitsSkin(product, useSkinProfile()) // skin quiz result (Sprint 5)
   // When the whole stock is already in the cart the button says so and is turned off.
   const button = addButtonState(product, quantityInCart(items, product.id))
 
@@ -42,6 +45,7 @@ export default function ProductCard({ product }) {
         <small className="muted">{product.brand}</small>
         <Link to={`/products/${product.id}`} state={linkState} className="product-name">{product.name}</Link>
         <div className="row gap-s wrap">
+          {forYou && <span className="tag tag-skin">For your skin</span>}
           {product.badges.map((b) => <span key={b} className="tag">{b}</span>)}
         </div>
         <div className="row between center">
