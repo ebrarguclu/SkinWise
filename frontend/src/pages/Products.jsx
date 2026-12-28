@@ -64,6 +64,9 @@ export default function Products() {
         </div>
       </PageHeader>
 
+      {/* Screen readers hear how many products are left when the skin filter changes */}
+      <p className="sr-only" role="status">{forMe && !loading && !error ? `${products.length} products for your skin` : ''}</p>
+
       {q && (
         <p className="search-note">
           <button type="button" className="link-btn" onClick={() => set('q', '')}>✕ Clear search</button>

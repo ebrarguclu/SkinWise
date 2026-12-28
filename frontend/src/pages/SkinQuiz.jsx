@@ -19,12 +19,24 @@ export default function SkinQuiz() {
   const [answers, setAnswers] = useState({})
   const [error, setError] = useState('')
   const questionRef = useRef(null)
+  const resultRef = useRef(null)
+  const moved = useRef(false) // focus moves only after Next, Back, Retake or finishing, not on page load
 
   const question = QUESTIONS[step]
   const last = step === QUESTIONS.length - 1
 
-  // Move keyboard and screen-reader focus to each new question
-  useEffect(() => { if (!result) questionRef.current?.focus() }, [step, result])
+  // Keyboard and screen-reader focus follows the quiz: to each new question, then to the result
+  useEffect(() => {
+    if (!moved.current) return
+    moved.current = false
+    ;(result ? resultRef : questionRef).current?.focus()
+  }, [step, result])
+
+  const goTo = (nextStep) => {
+    moved.current = true
+    setStep(nextStep)
+    setError('')
+  }
 
   const choose = (value) => {
     setAnswers({ ...answers, [question.id]: value })
@@ -38,19 +50,19 @@ export default function SkinQuiz() {
       return
     }
     if (!last) {
-      setStep(step + 1)
+      goTo(step + 1)
       return
     }
     const profile = skinProfile(answers)
     saveSkinProfile(profile)
+    moved.current = true
     setResult(profile)
   }
 
   const retake = () => {
     clearSkinProfile()
     setAnswers({})
-    setStep(0)
-    setError('')
+    goTo(0)
     setResult(null)
   }
 
@@ -60,7 +72,7 @@ export default function SkinQuiz() {
         <PageHeader title="Your skin quiz" subtitle="We mark the products that suit your skin across the store." />
         <section className="card quiz-card quiz-result" aria-live="polite">
           <p className="muted">Your skin</p>
-          <h2>{skinLabel(result)}</h2>
+          <h2 ref={resultRef} tabIndex={-1}>{skinLabel(result)}</h2>
           {result.concern && <p>{TIPS[result.concern]}</p>}
           <div className="row gap-s wrap">
             <Button to="/products">Shop products for my skin</Button>
@@ -76,10 +88,12 @@ export default function SkinQuiz() {
     <div className="container section quiz">
       <PageHeader title="Skin quiz" subtitle="Three quick questions, then we mark the products that suit your skin." />
       <form className="card quiz-card" onSubmit={next} noValidate>
-        <p className="muted quiz-step">Question {step + 1} of {QUESTIONS.length}</p>
+        <p className="muted quiz-step" aria-hidden="true">Question {step + 1} of {QUESTIONS.length}</p>
         <div className="quiz-progress" aria-hidden="true"><span style={{ width: `${((step + 1) / QUESTIONS.length) * 100}%` }} /></div>
         <fieldset aria-describedby="quiz-error">
-          <legend ref={questionRef} tabIndex={-1}>{question.text}</legend>
+          <legend ref={questionRef} tabIndex={-1}>
+            <span className="sr-only">Question {step + 1} of {QUESTIONS.length}: </span>{question.text}
+          </legend>
           {question.options.map((o) => (
             <label key={o.value} className="quiz-option">
               <input
@@ -95,7 +109,7 @@ export default function SkinQuiz() {
         </fieldset>
         <p id="quiz-error" className="quiz-error" aria-live="polite">{error}</p>
         <div className="row between gap-s">
-          <Button variant="outline" onClick={() => { setStep(step - 1); setError('') }} disabled={step === 0}>Back</Button>
+          <Button variant="outline" onClick={() => goTo(step - 1)} disabled={step === 0}>Back</Button>
           <Button type="submit">{last ? 'See my result' : 'Next'}</Button>
         </div>
       </form>

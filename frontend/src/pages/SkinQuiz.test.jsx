@@ -47,6 +47,27 @@ describe('SkinQuiz page', () => {
     expect(JSON.parse(localStorage.getItem(SKIN_PROFILE_KEY))).toEqual({ type: 'Dry', sensitive: true, concern: 'dryness' })
   })
 
+  test('screen readers hear the question number together with the question', () => {
+    renderQuiz()
+    expect(screen.getByRole('group', { name: /^Question 1 of 3: How does your skin feel/ })).toBeInTheDocument()
+  })
+
+  test('opening the page does not move focus; Next moves it to the new question', () => {
+    renderQuiz()
+    expect(document.activeElement).toBe(document.body)
+    answer('Shiny all over'); next()
+    expect(document.activeElement.tagName).toBe('LEGEND')
+    expect(document.activeElement).toHaveTextContent('Question 2 of 3')
+  })
+
+  test('finishing moves focus to the result, so it is read out', () => {
+    renderQuiz()
+    answer('Shiny all over'); next()
+    answer('Rarely or never'); next()
+    answer('Breakouts and shine'); next()
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Oily' }))
+  })
+
   test('a saved result is shown straight away, and retaking starts over', () => {
     localStorage.setItem(SKIN_PROFILE_KEY, JSON.stringify({ type: 'Oily', sensitive: false, concern: 'acne' }))
     renderQuiz()

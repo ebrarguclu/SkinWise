@@ -271,3 +271,6 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .field-hint { color: var(--muted); font-size: .8rem; font-weight: 400; }
 .accepted-cards { margin: 0; font-size: .82rem; color: var(--muted); display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 .accepted-cards span { border: 1px solid var(--line); border-radius: 6px; padding: .05rem .45rem; font-weight: 600; color: var(--text); background: #fff; }
+
+/* Read by screen readers, not shown on screen (Sprint 5) */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

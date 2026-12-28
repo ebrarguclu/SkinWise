@@ -53,6 +53,12 @@ describe('Products page skin filter', () => {
     expect(names()).toEqual(['Rich cream', 'Gentle cleanser'])
   })
 
+  test('screen readers hear how many products suit her skin', () => {
+    saveSkin('Oily')
+    renderShop('/products?forme=1')
+    expect(screen.getByRole('status')).toHaveTextContent('2 products for your skin')
+  })
+
   test('explains when nothing in the list suits her skin', () => {
     saveSkin('Normal')
     useProducts.mockReturnValue({ products: [items[0], items[1]], loading: false, error: null })
