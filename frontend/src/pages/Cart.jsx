@@ -6,6 +6,7 @@ import { formatPrice } from '../data/products.js'
 import { cartProblems, lineStatus, stockChangeMessage } from '../lib/cart.js'
 import PageHeader from '../components/PageHeader.jsx'
 import EmptyState from '../components/EmptyState.jsx'
+import Loader from '../components/Loader.jsx'
 
 export default function Cart() {
   const {
@@ -40,7 +41,7 @@ export default function Cart() {
     navigate('/login', { state: { from: '/checkout' } })
   }
 
-  if (!ready) return <p className="muted">Loading your cart…</p>
+  if (!ready) return <Loader label="Loading your cart…" />
 
   // Shown above the cart (also when the last product was sold out and the cart is now empty)
   const notice = stockChanges.length > 0 && (

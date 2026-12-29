@@ -6,6 +6,7 @@ import {
   MAX_COMMENT_LENGTH, notAllowedMessage, reviewErrorMessage, successMessage, validateReview,
 } from '../lib/review.js'
 import StarRating from './StarRating.jsx'
+import Loader from './Loader.jsx'
 
 // Rating + comment form. It is shown only to users who may review this product.
 // access: 'loading' | 'login' | 'allowed' | 'blocked' | 'failed'
@@ -57,7 +58,7 @@ export default function ReviewForm({ productId }) {
   }
 
   if (doneMessage) return <p className="stock" role="status">✓ {doneMessage}</p>
-  if (authLoading || access.state === 'loading') return <p className="muted">Loading…</p>
+  if (authLoading || access.state === 'loading') return <Loader inline size="sm" />
   if (access.state === 'login') {
     return (
       <p className="muted">

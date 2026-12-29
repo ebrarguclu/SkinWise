@@ -3,6 +3,8 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { fetchMyOrders } from '../api/orders.js'
 import { formatPrice } from '../data/products.js'
 import EmptyState from '../components/EmptyState.jsx'
+import Loader from '../components/Loader.jsx'
+import ErrorMessage from '../components/ErrorMessage.jsx'
 
 // Shown after an approved payment (epic DP-14): order number, status, total
 // and a link to the invoice. Checkout passes the order in the navigation state;
@@ -12,23 +14,27 @@ export default function OrderConfirmation() {
   const { state } = useLocation()
   const [order, setOrder] = useState(state?.order ?? null)
   const [missing, setMissing] = useState(false)
+  const [failed, setFailed] = useState(false) // the orders could not be loaded (not the same as "not found")
+  const [attempt, setAttempt] = useState(0)
   const payment = state?.payment
 
   useEffect(() => {
     if (order) return
     let ignore = false
+    setFailed(false)
     fetchMyOrders()
       .then((orders) => {
         if (ignore) return
         const found = orders.find((o) => String(o.id) === String(id))
         if (found) setOrder(found); else setMissing(true)
       })
-      .catch(() => { if (!ignore) setMissing(true) })
+      .catch(() => { if (!ignore) setFailed(true) })
     return () => { ignore = true }
-  }, [id, order])
+  }, [id, order, attempt])
 
   if (missing) return <EmptyState icon="📦" title="We could not find this order" text="It may belong to another account." actionLabel="My orders" actionTo="/orders" />
-  if (!order) return <p className="muted">Loading your order…</p>
+  if (failed) return <ErrorMessage title="Your order could not be loaded" message="Your payment is safe. Please check your connection and try again." onRetry={() => setAttempt((n) => n + 1)} />
+  if (!order) return <Loader label="Loading your order…" />
 
   return (
     <div className="card pad confirmation">

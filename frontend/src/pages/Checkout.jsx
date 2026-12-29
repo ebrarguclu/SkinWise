@@ -10,6 +10,7 @@ import {
 import { formatTaxId, validateTaxId } from '../lib/taxId.js'
 import PageHeader from '../components/PageHeader.jsx'
 import EmptyState from '../components/EmptyState.jsx'
+import Loader from '../components/Loader.jsx'
 
 // Checkout (epic DP-14): order summary, delivery address and card form.
 // 1. The form is checked in the browser first (fast feedback).
@@ -31,7 +32,7 @@ export default function Checkout() {
 
   const brand = cardBrand(card.number)
 
-  if (!ready) return <p className="muted">Loading your cart…</p>
+  if (!ready) return <Loader label="Loading your cart…" />
   if (items.length === 0) {
     return <EmptyState icon="🛒" title="Your cart is empty" text="Add products to your cart before checking out." actionLabel="Start shopping" actionTo="/products" />
   }

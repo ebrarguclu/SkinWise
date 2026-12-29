@@ -3,11 +3,14 @@ import { getCustomer } from '../api/chat.js'
 import { StatusBadge } from './OrderStatus.jsx'
 import { formatPrice } from '../data/products.js'
 import { formatOrderDate } from '../lib/orders.js'
+import Loader from './Loader.jsx'
+import ErrorMessage from './ErrorMessage.jsx'
 
 // Customer details next to the agent's chat (Madde 13): profile, cart, recent orders with
 // their delivery status, and wishlist. Only for a logged-in customer; a guest has none.
 export default function CustomerInfo({ conversationId }) {
   const [state, setState] = useState({ loading: true, data: null, error: false })
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     let ignore = false
@@ -16,13 +19,13 @@ export default function CustomerInfo({ conversationId }) {
       .then((data) => { if (!ignore) setState({ loading: false, data, error: false }) })
       .catch(() => { if (!ignore) setState({ loading: false, data: null, error: true }) })
     return () => { ignore = true }
-  }, [conversationId])
+  }, [conversationId, attempt])
 
   const { loading, data, error } = state
   return (
     <aside className="agent-info" aria-label="Customer details">
-      {loading && <p className="muted">Loading customer details…</p>}
-      {error && <p className="muted">Customer details could not be loaded.</p>}
+      {loading && <Loader inline size="sm" label="Loading customer details…" />}
+      {error && <ErrorMessage title="Customer details could not be loaded" message="" onRetry={() => setAttempt((n) => n + 1)} />}
       {data?.guest && (
         <>
           <h3>Guest</h3>

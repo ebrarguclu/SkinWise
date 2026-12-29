@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import EmptyState from '../components/EmptyState.jsx'
+import Loader from '../components/Loader.jsx'
 import { emailInvoice, fetchInvoice, fetchInvoicePdf } from '../api/orders.js'
 import { formatPrice } from '../data/products.js'
 import { formatOrderDate } from '../lib/orders.js'
@@ -49,7 +50,7 @@ export default function Invoice() {
     return () => { ignore = true }
   }, [id])
 
-  if (loading) return <p className="muted">Loading your invoice…</p>
+  if (loading) return <Loader label="Loading your invoice…" />
 
   if (error) {
     return <EmptyState icon="🧾" title="Invoice could not be loaded" text={invoiceErrorMessage(error)} actionLabel="Back to my orders" actionTo="/orders" />
