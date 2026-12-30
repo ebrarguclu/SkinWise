@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import Button from '../components/Button.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 import { cancelOrder, requestRefund } from '../api/orders.js'
+import { cancelMessage } from '../lib/cardRefund.js'
 import PageHeader from '../components/PageHeader.jsx'
 import EmptyState from '../components/EmptyState.jsx'
 import { StatusBadge, StatusSteps } from '../components/OrderStatus.jsx'
@@ -61,9 +62,11 @@ export default function Orders() {
     if (!window.confirm(`Cancel order #${order.id}? ${formatPrice(order.totalAmount)} will be refunded to your card.`)) return
     setCancelling(order.id)
     try {
-      await cancelOrder(order.id)
+      const result = await cancelOrder(order.id)
       setState((s) => ({ ...s, orders: s.orders.map((o) => (o.id === order.id ? { ...o, status: 'cancelled' } : o)) }))
-      toast.success(`Order #${order.id} cancelled. ${formatPrice(order.totalAmount)} will be refunded to your card.`)
+      // The mock bank pays the order back to the card (DP-82)
+      const { type, text } = cancelMessage(order.id, order.totalAmount, result?.cardRefund)
+      toast[type](text)
     } catch (err) {
       toast.error(err.status === 409 ? 'This order is already on its way and can no longer be cancelled.' : 'The order could not be cancelled. Please try again.')
     } finally {

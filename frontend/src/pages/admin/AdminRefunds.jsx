@@ -6,6 +6,7 @@ import EmptyState from '../../components/EmptyState.jsx'
 import Button from '../../components/Button.jsx'
 import { useToast } from '../../context/ToastContext.jsx'
 import { decideRefund, fetchRefunds } from '../../api/sales.js'
+import { approveMessage } from '../../lib/cardRefund.js'
 import { formatPrice } from '../../data/products.js'
 import { formatOrderDate, refundLabel } from '../../lib/orders.js'
 import './AdminOrders.css'
@@ -43,9 +44,13 @@ export default function AdminRefunds() {
     try {
       const updated = await decideRefund(r.id, action)
       setRows((list) => (tab ? list.filter((x) => x.id !== r.id) : list.map((x) => (x.id === r.id ? updated : x))))
-      toast.success(action === 'approve'
-        ? `Refund of ${formatPrice(updated.refundAmount)} approved. ${updated.customer} is being emailed.`
-        : 'Return rejected')
+      if (action === 'approve') {
+        // The mock bank pays the price back to the card (DP-82)
+        const { type, text } = approveMessage(updated)
+        toast[type](text)
+      } else {
+        toast.success('Return rejected')
+      }
     } catch (err) {
       toast.error(err.status === 409 ? err.message : 'The request could not be updated')
       if (err.status === 409) load(tab)

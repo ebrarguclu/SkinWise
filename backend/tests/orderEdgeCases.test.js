@@ -67,7 +67,7 @@ describe('cancel an order: edge cases (DP-83)', () => {
   test('every product of the order goes back to stock', async () => {
     const res = await call('POST', '/orders/50/cancel', 't-ayse');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id: 50, status: 'cancelled', refundedAmount: 50 });
+    expect(res.body).toMatchObject({ id: 50, status: 'cancelled', refundedAmount: 50 });
     expect(stock(3)).toBe(7);
     expect(stock(7)).toBe(3);
   });

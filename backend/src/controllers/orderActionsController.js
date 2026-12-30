@@ -3,6 +3,7 @@
 // the owner is checked in every query with the user id from the token.
 const supabase = require('../config/supabaseClient');
 const { releaseStock } = require('../lib/stock');
+const { refundToCard } = require('../lib/cardRefund');
 const { checkRefundRequest, requestedQuantity } = require('../lib/orderRules');
 
 function serverError(res, error) {
@@ -15,11 +16,12 @@ const toId = (value) => {
   return Number.isInteger(id) && id > 0 ? id : null;
 };
 
-// POST /orders/:id/cancel -> 200 { id, status: 'cancelled', refundedAmount }
+// POST /orders/:id/cancel -> 200 { id, status: 'cancelled', refundedAmount, cardRefund }
 // Only while the order is "processing". The "status = processing" condition is in the
 // same UPDATE, so a product manager who ships the order at the same moment cannot
 // end up with a shipped and cancelled order: one of the two wins.
-// The products go back on sale, and the amount paid is returned to the card (mock bank).
+// The products go back on sale, and the amount paid is returned to the card by the mock
+// bank (lib/cardRefund.js, DP-82), which also emails the customer.
 async function cancelOrder(req, res) {
   const orderId = toId(req.params.id);
   if (!orderId) return res.status(404).json({ error: 'Order not found' });
@@ -55,10 +57,16 @@ async function cancelOrder(req, res) {
     await releaseStock(items.map((item) => ({ productId: item.product_id, quantity: item.quantity })));
   }
 
+  // Pay the whole order back to the card and email the customer (DP-82)
+  const cardRefund = await refundToCard({
+    orderId, userId: req.user.id, amount: Number(updated[0].total_amount), kind: 'cancel',
+  });
+
   return res.status(200).json({
     id: updated[0].id,
     status: updated[0].status,
     refundedAmount: Number(updated[0].total_amount),
+    cardRefund, // { refunded: true, amount, cardLast4 } or { refunded: false, reason }
   });
 }
 

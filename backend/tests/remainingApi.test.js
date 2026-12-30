@@ -40,6 +40,11 @@ beforeEach(() => {
       { id: 520, order_id: 52, product_id: 7, quantity: 1, unit_price: 10 },
     ],
     refund_requests: [],
+    // Card payments of orders 50 and 51 (mock bank refunds, DP-82)
+    payments: [
+      { id: 900, order_id: 50, amount: 40, refunded_amount: 0, card_last4: '4242', card_hash: 'h', status: 'approved' },
+      { id: 901, order_id: 51, amount: 30, refunded_amount: 0, card_last4: '4242', card_hash: 'h', status: 'approved' },
+    ],
     wishlist_items: [],
     cart_items: [],
     invoices: [],
@@ -91,8 +96,17 @@ describe('cancel an order (Madde 14)', () => {
   test('a processing order is cancelled and its products go back to stock', async () => {
     const res = await call('POST', '/orders/50/cancel', 't-ayse');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id: 50, status: 'cancelled', refundedAmount: 40 });
+    expect(res.body).toEqual({
+      id: 50, status: 'cancelled', refundedAmount: 40,
+      cardRefund: { refunded: true, amount: 40, cardLast4: '4242' },
+    });
     expect(product(3).stock).toBe(7);
+    // The mock bank paid the whole order back to the card and the customer is emailed
+    expect(fake.db.payments.find((p) => p.order_id === 50)).toMatchObject({ refunded_amount: 40, status: 'refunded' });
+    await new Promise((r) => setImmediate(r));
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({
+      to: 'ayse@example.test', subject: expect.stringContaining('#50 was cancelled'), text: expect.stringContaining('card ending in 4242'),
+    }));
   });
 
   test('a delivered order cannot be cancelled, and nobody can cancel someone else\'s order', async () => {
@@ -115,6 +129,8 @@ describe('returns and refunds (Madde 16)', () => {
     const approved = await call('PATCH', `/admin/sales/refunds/${asked.body.id}`, 't-sm', { action: 'approve' });
     expect(approved.status).toBe(200);
     expect(approved.body.status).toBe('approved');
+    expect(approved.body.cardRefund).toEqual({ refunded: true, amount: 20, cardLast4: '4242' });
+    expect(fake.db.payments.find((p) => p.order_id === 51)).toMatchObject({ refunded_amount: 20, status: 'partially_refunded' });
     expect(product(7).stock).toBe(4);
     await new Promise((r) => setImmediate(r));
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: 'ayse@example.test', subject: expect.stringContaining('$20.00') }));
