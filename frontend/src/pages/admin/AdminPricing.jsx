@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import PageHeader from '../../components/PageHeader.jsx'
 import Loader from '../../components/Loader.jsx'
 import ErrorMessage from '../../components/ErrorMessage.jsx'
+import EmptyState from '../../components/EmptyState.jsx'
 import Button from '../../components/Button.jsx'
 import { useToast } from '../../context/ToastContext.jsx'
 import { fetchPrices, setDiscount, setPrice } from '../../api/sales.js'
@@ -94,7 +95,10 @@ export default function AdminPricing() {
 
       {state === 'loading' && <Loader label="Loading prices…" />}
       {state === 'error' && <ErrorMessage title="Prices could not be loaded" onRetry={load} />}
-      {state === 'ready' && (
+      {state === 'ready' && products.length === 0 && (
+        <EmptyState icon="🏷️" title="No products to price yet" text="Products added by the product manager appear here." />
+      )}
+      {state === 'ready' && products.length > 0 && (
         <>
           <div className="card pad row center gap-s wrap" style={{ marginBottom: '1rem' }}>
             <strong>{selected.size} selected</strong>

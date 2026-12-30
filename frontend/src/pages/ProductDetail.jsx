@@ -61,7 +61,7 @@ export default function ProductDetail() {
       </div>
     )
   }
-  if (!product) return <EmptyState icon="❓" title="Product not found" actionLabel="Back to shop" actionTo="/products" />
+  if (!product) return <EmptyState icon="❓" title="Product not found" text="It may have been removed from the store, or the link is wrong." actionLabel="Back to shop" actionTo="/products" />
   const soldOut = product.stock === 0
   const inCart = quantityInCart(items, product.id)
   const button = addButtonState(product, inCart)
