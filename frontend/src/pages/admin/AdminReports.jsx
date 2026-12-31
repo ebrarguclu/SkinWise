@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import PageHeader from '../../components/PageHeader.jsx'
 import Loader from '../../components/Loader.jsx'
 import ErrorMessage from '../../components/ErrorMessage.jsx'
+import EmptyState from '../../components/EmptyState.jsx'
 import Button from '../../components/Button.jsx'
 import { fetchRevenue } from '../../api/sales.js'
 import { formatPrice } from '../../data/products.js'
-import { chartScale, groupDays, lastDays, rangeProblem } from '../../lib/reports.js'
+import { chartScale, groupDays, hasSales, lastDays, rangeProblem } from '../../lib/reports.js'
 import './Admin.css'
 
 const COLORS = { revenue: '#2f7d5b', cost: '#c9d3cd', profit: '#d0864b' }
@@ -109,7 +110,9 @@ export default function AdminReports() {
             <div className="card"><small className="muted">{t.profit < 0 ? 'Loss' : 'Profit'}</small><strong className={t.profit < 0 ? 'adm-profit-neg' : ''}>{formatPrice(t.profit)}</strong></div>
             <div className="card"><small className="muted">Refunds approved</small><strong>{t.refunds}</strong></div>
           </div>
-          <div className="card pad"><RevenueChart days={report.days} /></div>
+          {hasSales(report.days)
+            ? <div className="card pad"><RevenueChart days={report.days} /></div>
+            : <EmptyState icon="📊" title="No sales in these dates" text="Pick a wider date range to see the chart." />}
         </>
       )}
     </>

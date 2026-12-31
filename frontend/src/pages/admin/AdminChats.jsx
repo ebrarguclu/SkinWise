@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext.jsx'
 import { useToast } from '../../context/ToastContext.jsx'
 import { claimChat, closeChat, getAttachment, getMessages, getMyChats, getQueue, sendAttachment, sendMessage, USE_CHAT_MOCK } from '../../api/chat.js'
 import CustomerInfo from '../../components/CustomerInfo.jsx'
+import Loader from '../../components/Loader.jsx'
 import { POLL_MS, lastMessageId, mergeMessages, timeAgo, waitingTime } from '../../lib/chat.js'
 import { usePolling } from '../../hooks/usePolling.js'
 import '../../components/Chat.css'
@@ -114,7 +115,7 @@ export default function AdminChats() {
         <div className="agent-lists">
           <section>
             <h2>Waiting <span className="agent-count">{queue.length}</span></h2>
-            {!loaded ? <p className="muted">Loading chats…</p> : queue.length === 0 ? (
+            {!loaded ? <Loader inline size="sm" label="Loading chats…" /> : queue.length === 0 ? (
               <p className="muted">No one is waiting right now.</p>
             ) : (
               <ul className="agent-list">

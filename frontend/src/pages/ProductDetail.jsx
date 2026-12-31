@@ -6,6 +6,8 @@ import { useCart } from '../context/CartContext.jsx'
 import { useToast } from '../context/ToastContext.jsx'
 import { addButtonState, addToCartMessage, quantityInCart } from '../lib/cart.js'
 import EmptyState from '../components/EmptyState.jsx'
+import Loader from '../components/Loader.jsx'
+import ErrorMessage from '../components/ErrorMessage.jsx'
 import ReviewForm from '../components/ReviewForm.jsx'
 import WishlistButton from '../components/WishlistButton.jsx'
 import ReviewList from '../components/ReviewList.jsx'
@@ -36,6 +38,7 @@ export default function ProductDetail() {
   const location = useLocation() // DP-68: remembers the list the customer came from
   const skin = useSkinProfile() // skin quiz result (Sprint 5)
   const [{ product, loading, error }, setState] = useState({ product: null, loading: true, error: null })
+  const [attempt, setAttempt] = useState(0) // "Try again" loads the product once more
   const [failedImage, setFailedImage] = useState(null) // image_url that could not be loaded
   const { add, items } = useCart()
   const toast = useToast()
@@ -47,11 +50,18 @@ export default function ProductDetail() {
       .then((product) => { if (!ignore) setState({ product, loading: false, error: null }) })
       .catch((error) => { if (!ignore) setState({ product: null, loading: false, error }) })
     return () => { ignore = true }
-  }, [id])
+  }, [id, attempt])
 
-  if (loading) return <p className="muted">Loading product…</p>
-  if (error) return <EmptyState icon="⚠️" title="Product could not be loaded" text="Please try again later." actionLabel="Back to shop" actionTo="/products" />
-  if (!product) return <EmptyState icon="❓" title="Product not found" actionLabel="Back to shop" actionTo="/products" />
+  if (loading) return <Loader label="Loading product…" />
+  if (error) {
+    return (
+      <div className="section">
+        <ErrorMessage title="Product could not be loaded" message="Please check your connection and try again." onRetry={() => setAttempt((n) => n + 1)} />
+        <Link to="/products" className="link error-back">← Back to shop</Link>
+      </div>
+    )
+  }
+  if (!product) return <EmptyState icon="❓" title="Product not found" text="It may have been removed from the store, or the link is wrong." actionLabel="Back to shop" actionTo="/products" />
   const soldOut = product.stock === 0
   const inCart = quantityInCart(items, product.id)
   const button = addButtonState(product, inCart)

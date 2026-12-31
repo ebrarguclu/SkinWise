@@ -5,6 +5,8 @@ import { useToast } from '../context/ToastContext.jsx'
 import { cancelOrder, requestRefund } from '../api/orders.js'
 import PageHeader from '../components/PageHeader.jsx'
 import EmptyState from '../components/EmptyState.jsx'
+import Loader from '../components/Loader.jsx'
+import ErrorMessage from '../components/ErrorMessage.jsx'
 import { StatusBadge, StatusSteps } from '../components/OrderStatus.jsx'
 import { fetchMyOrders } from '../api/orders.js'
 import { formatPrice } from '../data/products.js'
@@ -53,6 +55,7 @@ function ReturnForm({ order, item, left, onDone, onClose }) {
 // each with its date, products and total, and its status (Jira DP-54).
 export default function Orders() {
   const [{ orders, loading, error }, setState] = useState({ orders: [], loading: true, error: null })
+  const [attempt, setAttempt] = useState(0) // "Try again" loads the orders once more
   const [returning, setReturning] = useState(null) // orderItemId with the open return form
   const [cancelling, setCancelling] = useState(null)
   const toast = useToast()
@@ -84,17 +87,18 @@ export default function Orders() {
 
   useEffect(() => {
     let ignore = false
+    setState((st) => ({ ...st, loading: true, error: null }))
     fetchMyOrders()
       .then((data) => { if (!ignore) setState({ orders: sortNewestFirst(data), loading: false, error: null }) })
       .catch((err) => { if (!ignore) setState({ orders: [], loading: false, error: err }) })
     return () => { ignore = true }
-  }, [])
+  }, [attempt])
 
   if (loading) {
     return (
       <>
         <PageHeader title="My Orders" />
-        <p className="muted">Loading your orders…</p>
+        <Loader label="Loading your orders…" />
       </>
     )
   }
@@ -103,7 +107,7 @@ export default function Orders() {
     return (
       <>
         <PageHeader title="My Orders" />
-        <EmptyState icon="⚠️" title="Orders could not be loaded" text={ordersErrorMessage(error)} actionLabel="Back to shop" actionTo="/products" />
+        <ErrorMessage title="Orders could not be loaded" message={ordersErrorMessage(error)} onRetry={() => setAttempt((n) => n + 1)} />
       </>
     )
   }

@@ -5,6 +5,7 @@ import { resultsText, SORT_OPTIONS } from '../lib/search.js'
 import ProductCard from '../components/ProductCard.jsx'
 import PageHeader from '../components/PageHeader.jsx'
 import EmptyState from '../components/EmptyState.jsx'
+import Loader from '../components/Loader.jsx'
 import { FOR_ME_PARAM, skinLabel, suitsSkin } from '../lib/skinQuiz.js'
 import { useSkinProfile } from '../hooks/useSkinProfile.js'
 import './Products.css'
@@ -97,7 +98,7 @@ export default function Products() {
       </nav>
 
       {loading ? (
-        <p className="muted">Loading products…</p>
+        <Loader label="Loading products…" />
       ) : error ? (
         <EmptyState icon="⚠️" title="Products could not be loaded" text={error.status === 400 ? error.message : 'Please try again later.'} actionLabel="Show all products" actionTo="/products" />
       ) : products.length === 0 && forMe && loaded.length > 0 ? (

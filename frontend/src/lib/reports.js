@@ -20,6 +20,11 @@ export function rangeProblem(from, to) {
 }
 
 // A "nice" top for the chart's axis: 0..max rounded up to 1, 2, 2.5 or 5 x 10^n
+// True when the dates hold at least one sale or cost; otherwise the chart would be empty (DP-141)
+export function hasSales(days) {
+  return Array.isArray(days) && days.some((d) => Number(d.revenue) !== 0 || Number(d.cost) !== 0 || Number(d.profit) !== 0)
+}
+
 export function niceMax(value) {
   const v = Math.abs(Number(value)) || 0
   if (v === 0) return 10

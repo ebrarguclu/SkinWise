@@ -272,5 +272,8 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .accepted-cards { margin: 0; font-size: .82rem; color: var(--muted); display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
 .accepted-cards span { border: 1px solid var(--line); border-radius: 6px; padding: .05rem .45rem; font-weight: 600; color: var(--text); background: #fff; }
 
+/* A way out under an error box (DP-141) */
+.error-back { display: inline-block; margin-top: .9rem; }
+
 /* Read by screen readers, not shown on screen (Sprint 5) */
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
