@@ -22,7 +22,9 @@ describe('fetchInvoicePdf', () => {
 
     const file = await fetchInvoicePdf(42)
 
-    expect(await file.text()).toBe('%PDF-1.7')
+    // size + type instead of file.text(): text() is missing on Blob in some Node versions
+    expect(file.size).toBe('%PDF-1.7'.length)
+    expect(file.type).toBe('application/pdf')
     const [url, options] = fetchMock.mock.calls[0]
     expect(url).toMatch(/\/orders\/42\/invoice\/pdf$/)
     expect(options.headers.Authorization).toBe('Bearer old')
@@ -37,7 +39,9 @@ describe('fetchInvoicePdf', () => {
 
     const file = await fetchInvoicePdf(42)
 
-    expect(await file.text()).toBe('%PDF-1.7')
+    // size + type instead of file.text(): text() is missing on Blob in some Node versions
+    expect(file.size).toBe('%PDF-1.7'.length)
+    expect(file.type).toBe('application/pdf')
     expect(fetchMock.mock.calls[1][0]).toMatch(/\/auth\/refresh$/)
     expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe('Bearer new')
   })
