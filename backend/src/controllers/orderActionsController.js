@@ -4,6 +4,7 @@
 const supabase = require('../config/supabaseClient');
 const { releaseStock } = require('../lib/stock');
 const { checkRefundRequest, requestedQuantity } = require('../lib/orderRules');
+const { notifyCancel } = require('../lib/notify');
 
 function serverError(res, error) {
   console.error('Order action error:', error && error.message ? error.message : error);
@@ -55,10 +56,20 @@ async function cancelOrder(req, res) {
     await releaseStock(items.map((item) => ({ productId: item.product_id, quantity: item.quantity })));
   }
 
+  // Tell the customer by email (Sprint 5). It runs in the background: a slow or missing
+  // mail server never delays or undoes the cancellation.
+  const refundedAmount = Number(updated[0].total_amount);
+  notifyCancel({
+    userId: req.user.id,
+    email: req.user.email,
+    orderId: updated[0].id,
+    amount: refundedAmount,
+  }).catch((mailError) => console.error(`Cancel email for order ${orderId} failed:`, mailError.message));
+
   return res.status(200).json({
     id: updated[0].id,
     status: updated[0].status,
-    refundedAmount: Number(updated[0].total_amount),
+    refundedAmount,
   });
 }
 
